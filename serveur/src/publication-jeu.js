@@ -649,6 +649,63 @@ export async function lireVersionPrete(acces) {
   return { pret: { version: ligne.version, pr: pr.numero, sha: ligne.sha, le: ligne.le }, pr, ci, raison: null };
 }
 
+// ---------- Réveils ponctuels (lot publication-jeu-4) ----------
+
+const VEILLE_MS = 24 * 3600 * 1000; // sortie planifiée à plus de 24 h : une veille par jour (rattrape un accueil changé sur GitHub, un réveil perdu)
+
+/**
+ * Prochain réveil nécessaire (instant ms, minute pleine), ou null quand il n'y a rien à faire (le serveur dort) :
+ * - demande envoyée ou en cours (sortie ou essai), envoi pris mais pas abouti (verrou, incertain), essai pas encore parti, site à retenir
+ *   → dans une minute ;
+ * - sortie planifiée pas encore envoyée → à H − 30, ou dans 24 h si H − 30 est plus loin (veille quotidienne) ;
+ * - sinon → null.
+ */
+export async function prochainReveil(db, maintenant) {
+  const dansUneMinute = Math.ceil((maintenant + MINUTE_REVEIL) / MINUTE_REVEIL) * MINUTE_REVEIL;
+  const lignes = enObjets(await db.execute("SELECT * FROM publications_jeu WHERE statut IN ('planifie', 'envoye', 'en_cours')"));
+  if (lignes.some((p) => p.statut !== 'planifie' || p.essai === 1 || p.envoi_verrou_le)) return dansUneMinute;
+  const [proteger] = enObjets(await db.execute({
+    sql: `SELECT id FROM publications_jeu WHERE essai = 0 AND liaison_source IS NOT NULL AND (site_protection IS NULL OR site_protection = 'echec')
+          AND (statut = 'echoue' OR (statut = 'annule' AND annulation_demandee_le IS NULL AND envoye_le IS NOT NULL)) AND heure_utc > ? LIMIT 1`,
+    args: [iso(maintenant).replace(/\.\d{3}Z$/, 'Z')],
+  }));
+  if (proteger) return dansUneMinute;
+  const sortie = lignes.find((p) => p.essai === 0 && p.statut === 'planifie');
+  if (!sortie) return null;
+  const envoi = Date.parse(sortie.heure_utc) - AVANCE_ENVOI_MS;
+  if (envoi <= maintenant) return dansUneMinute;
+  return Math.ceil(Math.min(envoi, maintenant + VEILLE_MS) / MINUTE_REVEIL) * MINUTE_REVEIL;
+}
+const MINUTE_REVEIL = 60 * 1000;
+
+/**
+ * S'assure qu'un réveil est programmé pour le prochain instant nécessaire : rien si aucun n'est nécessaire, ou si un réveil à venir est déjà
+ * programmé à cette minute ou avant (il recalculera la suite). Retour : { prochain: ISO | null, resultat }.
+ */
+export async function assurerReveil(db, reveils, journal, maintenant) {
+  const maintenantIso = iso(maintenant);
+  await db.execute({ sql: 'DELETE FROM reveils WHERE le < ?', args: [iso(maintenant - 24 * 3600 * 1000)] });
+  const cible = await prochainReveil(db, maintenant);
+  if (cible === null) return { prochain: await lireProchainReveil(db, maintenant), resultat: 'rien' };
+  const cibleIso = iso(cible);
+  const [deja] = enObjets(await db.execute({ sql: 'SELECT le FROM reveils WHERE le > ? AND le <= ? ORDER BY le LIMIT 1', args: [maintenantIso, cibleIso] }));
+  if (deja) return { prochain: deja.le, resultat: 'deja' };
+  const r = await reveils.programmer(cible);
+  if (r.resultat === 'cree' || r.resultat === 'existant') {
+    await db.execute({ sql: 'INSERT OR IGNORE INTO reveils (le, nom, cree_le) VALUES (?, ?, ?)', args: [cibleIso, String(cible / MINUTE_REVEIL), maintenantIso] });
+    if (r.resultat === 'cree') journal.info('Publication du jeu : réveil programmé', { le: cibleIso });
+    return { prochain: cibleIso, resultat: r.resultat };
+  }
+  if (r.resultat === 'erreur') journal.avertissement('Publication du jeu : réveil non programmé', { le: cibleIso, detail: r.detail });
+  return { prochain: null, resultat: r.resultat, voulu: cibleIso };
+}
+
+/** Prochain réveil programmé (ISO) ou null. */
+export async function lireProchainReveil(db, maintenant) {
+  const [r] = enObjets(await db.execute({ sql: 'SELECT le FROM reveils WHERE le > ? ORDER BY le LIMIT 1', args: [iso(maintenant)] }));
+  return r?.le ?? null;
+}
+
 // ---------- Réponses pour l'admin ----------
 
 /** Une demande, sans rien de secret : champs utiles à l'affichage, heure d'envoi prévue, événements. */

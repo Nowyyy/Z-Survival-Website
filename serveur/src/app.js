@@ -18,10 +18,11 @@ import { ecrirePartage, lirePartage, validerPartage } from './partage.js';
 import { ecrireArmes, lireArmes, validerArmes } from './armes.js';
 import { ecrireAccueil, lireAccueil, validerAccueil, versionsAccueil } from './accueil.js';
 import { creerVerificateurOidc, ErreurOidc } from './oidc.js';
+import { creerReveils } from './reveils.js';
 import {
   AVANCE_ENVOI_MS, AVANCE_MIN_MS, ErreurJeu, actualiser, annuler, creerDemande, echeance, enregistrerBrouillon, envoyerSiDue, heures, lirePr,
   lirePublication, lireTout, lireVersionPrete, noter, protegerSite, suivreLiaisons, validerBrouillon, validerEssai, validerPlanification, validerPr,
-  versAdmin,
+  versAdmin, assurerReveil,
 } from './publication-jeu.js';
 import { ErreurValidation, LANGUES, PAGES, entierPositif, slugValide, validerArticle, validerConnexion, validerPage } from './validation.js';
 import {
@@ -99,10 +100,12 @@ const limiteCorps = (maxSize) =>
  * @param {typeof fetch} [options.fetchAnnonce] appels au webhook Discord et au site (lot 3c ; remplaçable dans les tests)
  * @param {typeof fetch} [options.fetchJeu]     appels à l'API GitHub du dépôt du jeu (lot publication-jeu ; remplaçable dans les tests)
  * @param {Function} [options.verifierOidc]     vérification du jeton OIDC de la tâche planifiée (oidc.js ; clés simulées dans les tests)
+ * @param {typeof fetch} [options.fetchGoogle]  serveur de métadonnées et Cloud Tasks (lot publication-jeu-4 ; remplaçable dans les tests)
  */
 export function creerApp({
   config, db, journal, maintenant = () => Date.now(), fetchGithub = (...a) => fetch(...a), fetchAnnonce = (...a) => fetch(...a),
   fetchJeu = (...a) => fetch(...a), verifierOidc = creerVerificateurOidc({ maintenant, adresseCles: config.clesTache }),
+  fetchGoogle = (...a) => fetch(...a),
 }) {
   const app = new Hono();
 
@@ -654,6 +657,13 @@ export function creerApp({
     const r = await ecrireAccueil({ config, fetchGithub, maintenant: instant, versions, versionActive, bascule, sha });
     journal.info('Accueil réglé', { versionActive, bascule: bascule ? bascule.version : null });
     const { commit, ...reponse } = r;
+    // Lot publication-jeu-4 : une sortie du jeu liée suit tout de suite le nouveau réglage, et son réveil est reprogrammé (jamais bloquant).
+    try {
+      await suivreLiaisons(db, journal, siteLie, instant);
+      await reveiller(instant);
+    } catch (err) {
+      journal.avertissement('Publication du jeu : suivi après réglage de l’accueil impossible', { erreur: resumerErreur(err) });
+    }
     return c.json(reponse);
   });
 
@@ -702,6 +712,17 @@ export function creerApp({
     },
   };
 
+  // Lot publication-jeu-4 : réveils ponctuels dans Cloud Tasks (aucun au repos) ; jamais bloquant pour la requête en cours.
+  const reveils = creerReveils({ config, fetchGoogle, maintenant });
+  async function reveiller(instant) {
+    try {
+      return await assurerReveil(db, reveils, journal, instant);
+    } catch (err) {
+      journal.avertissement('Publication du jeu : réveil impossible', { erreur: resumerErreur(err) });
+      return { prochain: null, resultat: 'erreur' };
+    }
+  }
+
   async function etatJeu({ suivre }) {
     const instant = maintenant();
     if (suivre) await suivreLiaisons(db, journal, siteLie, instant);
@@ -731,6 +752,7 @@ export function creerApp({
       site: site.publications,
       site_lisible: site.lisible,
       regles: { avance_min_minutes: AVANCE_MIN_MS / 60000, envoi_avant_minutes: AVANCE_ENVOI_MS / 60000 },
+      reveil: { configure: reveils.configure, ...(await reveiller(instant)) },
     };
   }
   const idPublication = (c) => {
@@ -817,7 +839,9 @@ export function creerApp({
       return c.json({ erreur: 'Appel refusé.' }, 401, { 'WWW-Authenticate': 'Bearer' });
     }
     if (!config.jetonGithubJeu) return c.json({ configure: false, envoyees: 0, suivies: 0 });
-    return c.json({ configure: true, ...(await echeance(accesJeu, db, journal, maintenant(), siteLie)) });
+    const bilan = await echeance(accesJeu, db, journal, maintenant(), siteLie);
+    const r = await reveiller(maintenant()); // le réveil suivant, s'il en faut un (sinon le serveur se rendort)
+    return c.json({ configure: true, ...bilan, prochain_reveil: r.prochain });
   });
 
   app.notFound((c) => c.json({ erreur: 'Introuvable.' }, 404));

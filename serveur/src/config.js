@@ -46,6 +46,11 @@ export function lireConfig(env = process.env) {
     compteTache: env.TACHE_COMPTE || COMPTE_TACHE,
     // Banc local seulement : adresse des clés publiques « de Google » (clés du banc). Ignorée en production (vraies clés de Google).
     clesTache: !production && env.TACHE_CLES_URL ? env.TACHE_CLES_URL : 'https://www.googleapis.com/oauth2/v3/certs',
+    // Réveils ponctuels (lot publication-jeu-4) : file Cloud Tasks (projects/…/locations/…/queues/publication-jeu, posée par installer-gcp.sh
+    // --publication-jeu ; absente = aucun réveil programmé). API de Cloud Tasks et serveur de métadonnées : remplaçables hors production seulement (banc).
+    fileReveils: (env.FILE_REVEILS ?? '').trim(),
+    apiReveils: (!production && env.REVEILS_API ? env.REVEILS_API : 'https://cloudtasks.googleapis.com').replace(/\/+$/, ''),
+    metadonnees: (!production && env.METADONNEES_URL ? env.METADONNEES_URL : 'http://metadata.google.internal').replace(/\/+$/, ''),
     // Origines http://localhost:* et http://127.0.0.1:* : autorisées hors production (tests locaux),
     // et en production seulement si ORIGINES_LOCALES=1.
     originesLocales: env.ORIGINES_LOCALES !== undefined ? env.ORIGINES_LOCALES === '1' : !production,
