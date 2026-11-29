@@ -148,6 +148,11 @@ Dépôt : `Nowyyy/Z-Survival-Website` · Bilans détaillés : un fichier par lot
   à H − 30 min, une seule fois, par une tâche Cloud Scheduler authentifiée (OIDC). Fiche : `Docs/ref/publication-jeu.md` ; bilan :
   `Docs/lots/lot-publication-jeu.md`. À faire par le propriétaire : jeton du jeu et tâche (`installer-gcp.sh --publication-jeu`).
 
+## Lot publication-jeu-2 — Liaison automatique et version prête du jeu
+- La sortie du jeu suit l'heure de l'accueil reprogrammé (avant l'envoi) ; alerte seulement si la programmation est retirée ; si le jeu échoue 5 min au moins
+  avant l'heure, le changement de l'accueil est retiré (le site ne change pas) ; à l'annulation, choix de retirer aussi l'accueil. Bouton « Récupérer la
+  version prête » (ligne `PRÊT À PLANIFIER` de l'agent du jeu sur la PR `dev` → `main`). Bilan : `Docs/lots/lot-publication-jeu-2.md`.
+
 ## Scène de l'accueil : retours 11 à 19 (PR #55, #57, #62, #63, #66, #68 à #70, #73)
 - Zombie corrigé (épaules, bras qui griffe, bouche qui s'ouvre quand il tend le bras), **personnage 2 en militaire**, zombie tourné vers le
   personnage 1.

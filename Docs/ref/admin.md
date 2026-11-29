@@ -249,15 +249,20 @@ seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Me
 ## 13. Jeu : publication du jeu planifiée (lot publication-jeu)
 **Menu → Jeu** planifie la sortie d'une nouvelle version du jeu pour qu'elle tombe à la même minute qu'une publication programmée du site
 (aujourd'hui : le changement programmé de l'accueil, section 12). Fiche complète : [`Docs/ref/publication-jeu.md`](publication-jeu.md).
-1. Quand l'agent du jeu dit « PRÊT À PLANIFIER », saisir la **version** (`v0.9`) et le **numéro de Pull Request**, puis **Lire la Pull
-   Request** : le hash de tête se pré-remplit ; vérifier qu'il est identique à celui donné par l'agent.
+1. Quand l'agent du jeu dit « PRÊT À PLANIFIER », toucher **Récupérer la version prête** : version, Pull Request et hash se remplissent s'il a
+   posté sa ligne `PRÊT À PLANIFIER version=… sha=…` sur la Pull Request `dev` → `main` (et que le hash est toujours en tête) ; l'état des contrôles du
+   jeu (Tests, Pages) s'affiche. Sinon, la raison s'affiche et rien n'est rempli : saisir la version et la Pull Request, puis **Lire la Pull Request**.
 2. **Liée à** : choisir le changement programmé de l'accueil, dont l'heure est reprise (ou, dans **Accueil**, « Reprendre l'heure de la
    sortie du jeu »). La date et l'heure sont **à l'heure de Paris** ; l'heure UTC et l'heure d'envoi au jeu (30 minutes avant) s'affichent.
 3. **Essai à blanc** : envoyé tout de suite, rien n'est publié ; le résultat et le compte rendu du mécanisme s'affichent dans « Essais à blanc ».
 4. **Planifier la sortie…** : un récapitulatif (version, Pull Request, hash, heures de Paris et UTC, liaison) demande confirmation. Au moins
    40 minutes à l'avance ; une seule sortie planifiée à la fois. Ensuite, rien à faire : le serveur envoie la demande au jeu à H − 30 min,
    le jeu change à l'heure dite ; l'état (Planifié, Envoyé, En cours, Publié, Échoué avec l'étape et la raison, Annulé) se met à jour seul.
-5. **Annuler** : avant l'envoi, la planification est retirée ; après l'envoi et avant l'heure, le mécanisme du jeu est arrêté.
+5. **Annuler** : avant l'envoi, la planification est retirée ; après l'envoi et avant l'heure, le mécanisme du jeu est arrêté. Sortie liée à
+   l'accueil : l'admin demande ensuite s'il faut **retirer aussi le changement programmé de l'accueil** (OK : oui ; Annuler : non).
+- **Liaison automatique** : reprogrammer l'accueil (rubrique Accueil) **déplace la sortie du jeu** tant qu'elle n'est pas partie et qu'il reste 40 minutes
+  au moins ; annuler la programmation de l'accueil, ou une heure trop proche, ne fait qu'**afficher une alerte**. Si la sortie du jeu **échoue** au moins
+  5 minutes avant l'heure, le changement programmé de l'accueil est **retiré tout seul** (le site ne change pas) ; plus tard, une alerte le signale.
 - « **Jeton absent** » : le jeton GitHub du jeu n'est pas encore rangé (création et rangement : fiche, « Jeton du jeu et tâche planifiée »).
 - Alerte « elle est maintenant programmée … » sur la sortie planifiée : l'accueil a été reprogrammé ailleurs ; reprogrammer l'un ou l'autre.
 - Repli : GitHub → `Nowyyy/Z-Survival` → Actions → « Publication » → « Run workflow ».
