@@ -2,8 +2,9 @@
 // Banc local (outils/admin/banc.mjs). Sur chaque écran qui a un bouton « ← Articles » (article, page « À propos », bandeau d'alerte, aperçu
 // de partage, armes, accueil), à 320, 375 et 1440 px : une fois la page défilée jusqu'en bas, le bouton reste collé juste sous la barre
 // « Administration », visible, non recouvert (c'est lui qui reçoit un clic en son centre), et il ramène bien à la liste des articles.
+// Ordinateur (1100 px et plus) : le bouton est caché (« Articles » du menu de gauche le remplace) ; la barre du statut reste collée.
 import { createRequire } from 'node:module';
-import { demarrerBanc } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -17,11 +18,11 @@ const verifier = (ok, texte) => {
 
 const ECRANS = [
   { nom: 'article', ouvrir: '#nouvel-article', ecran: '#ecran-editeur', retour: '#retour-liste' },
-  { nom: 'page « À propos »', ouvrir: '#ouvrir-page-a-propos', ecran: '#ecran-page', retour: '#page-retour' },
-  { nom: 'bandeau d’alerte', ouvrir: '#ouvrir-bandeau', ecran: '#ecran-bandeau', retour: '#bandeau-retour' },
-  { nom: 'aperçu de partage', ouvrir: '#ouvrir-partage', ecran: '#ecran-partage', retour: '#partage-retour' },
-  { nom: 'armes', ouvrir: '#ouvrir-armes', ecran: '#ecran-armes', retour: '#armes-retour' },
-  { nom: 'accueil', ouvrir: '#ouvrir-accueil', ecran: '#ecran-accueil', retour: '#accueil-retour' },
+  { nom: 'page « À propos »', ouvrir: 'page', ecran: '#ecran-page', retour: '#page-retour' },
+  { nom: 'bandeau d’alerte', ouvrir: 'bandeau', ecran: '#ecran-bandeau', retour: '#bandeau-retour' },
+  { nom: 'aperçu de partage', ouvrir: 'partage', ecran: '#ecran-partage', retour: '#partage-retour' },
+  { nom: 'armes', ouvrir: 'armes', ecran: '#ecran-armes', retour: '#armes-retour' },
+  { nom: 'accueil', ouvrir: 'accueil', ecran: '#ecran-accueil', retour: '#accueil-retour' },
 ];
 
 const banc = await demarrerBanc();
@@ -41,7 +42,7 @@ for (const [l, h] of [[320, 568], [375, 667], [1440, 900]]) {
   await page.click('#bouton-connexion');
   await page.waitForSelector('#ecran-liste:not([hidden])');
   for (const e of ECRANS) {
-    await page.click(e.ouvrir);
+    if (e.ouvrir.startsWith('#')) await page.click(e.ouvrir); else await ouvrirDepuisListe(page, e.ouvrir);
     await page.waitForSelector(`${e.ecran}:not([hidden])`);
     await page.waitForTimeout(200);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -53,6 +54,19 @@ for (const [l, h] of [[320, 568], [375, 667], [1440, 900]]) {
       const dessus = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { defile: window.scrollY, haut: Math.round(r.top), sousEntete: Math.round(entete.bottom), libre: dessus === b || b.contains(dessus) };
     }, e.retour);
+    if (l >= 1100) {
+      // Ordinateur : « ← Articles » remplacé par « Articles » du menu de gauche ; la barre collée garde le statut.
+      const o = await page.evaluate(({ sel, ecran }) => {
+        const barre = document.querySelector(`${ecran} .admin-barre-retour`).getBoundingClientRect();
+        const entete = document.querySelector('.admin-entete').getBoundingClientRect();
+        return { cache: getComputedStyle(document.querySelector(sel)).display === 'none', haut: Math.round(barre.top), sousEntete: Math.round(entete.bottom), defile: window.scrollY };
+      }, { sel: e.retour, ecran: e.ecran });
+      verifier(o.cache && o.defile > 0 && Math.abs(o.haut - o.sousEntete) <= 1, `${e.nom} : « ← Articles » caché (menu de gauche), barre du statut collée sous l'en-tête (${o.haut} px)`);
+      await page.click('#menu [data-menu="liste"]');
+      await page.waitForSelector('#ecran-liste:not([hidden])');
+      verifier(true, `${e.nom} : « Articles » du menu ramène aux articles`);
+      continue;
+    }
     verifier(m.defile > 0 && m.haut >= m.sousEntete && m.haut <= m.sousEntete + 16 && m.libre,
       `${e.nom} : page défilée (${m.defile} px), « ← Articles » collé sous l'en-tête (${m.haut} px, en-tête jusqu'à ${m.sousEntete} px), non recouvert`);
     await page.click(e.retour);

@@ -170,8 +170,45 @@ appel('GET', '/api/sante', { sansJeton: true }).catch(() => {});
 
 function montrerEcran(nom) {
   for (const [cle, el] of Object.entries(ecrans)) el.hidden = cle !== nom;
+  majMenu(nom);
   window.scrollTo(0, 0);
 }
+
+// ---------- Menu de gauche (ordinateur, 1100 px et plus ; css/admin.css le cache en dessous) ----------
+// Une entrée par catégorie, l'écran affiché est marqué (aria-current). L'éditeur d'article relève de « Articles ».
+const ENTREE_MENU = { liste: 'liste', editeur: 'liste', page: 'page', bandeau: 'bandeau', partage: 'partage', armes: 'armes', accueil: 'accueil' };
+function majMenu(nom) {
+  $('menu').hidden = nom === 'connexion';
+  document.body.classList.toggle('avec-menu', nom !== 'connexion');
+  document.querySelectorAll('[data-menu]').forEach((b) => {
+    if (b.dataset.menu === ENTREE_MENU[nom]) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+const ecranAffiche = () => Object.keys(ecrans).find((cle) => !ecrans[cle].hidden);
+/** Quitter l'écran affiché : confirmation s'il reste des changements non enregistrés (comme « ← Articles »), puis ils sont oubliés. */
+function quitterEcranAffiche() {
+  if ((estModifie() || pageModifiee() || bandeauModifie() || partageModifie() || armesModifiees() || accueilModifie())
+    && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return false;
+  definirReference();
+  referencePage = JSON.stringify(lireFormulairePage());
+  referenceBandeau = JSON.stringify(bandeau.messages);
+  referencePartage = JSON.stringify(lireFormulairePartage());
+  referenceArmes = JSON.stringify(armesEtat.armes);
+  referenceAccueil = JSON.stringify(lireProgrammation());
+  document.querySelectorAll('.admin video').forEach((v) => v.pause());
+  fermerApercu();
+  return true;
+}
+$('menu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-menu]');
+  if (!b) return;
+  const affiche = ecranAffiche();
+  if (ENTREE_MENU[affiche] === b.dataset.menu && affiche !== 'editeur') return; // déjà sur cet écran
+  if (!quitterEcranAffiche()) return;
+  const ouvrir = { liste: afficherListe, page: ouvrirPage, bandeau: ouvrirBandeau, partage: ouvrirPartage, armes: ouvrirArmes, accueil: ouvrirAccueil }[b.dataset.menu];
+  Promise.resolve().then(() => ouvrir()).catch(() => {}); // erreur déjà annoncée par l'écran
+});
 
 // ---------- Connexion ----------
 

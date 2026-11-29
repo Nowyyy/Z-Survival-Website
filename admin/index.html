@@ -30,6 +30,19 @@
 
   <p class="admin-message" id="message" role="status" aria-live="polite" hidden></p>
 
+  <!-- Menu de l'ordinateur (1100 px et plus ; demande du propriétaire) : les catégories, toujours à gauche, quel que soit l'écran.
+       Caché avant la connexion, et sur téléphone et tablette (« Pages du site » et « ← Articles » comme avant). -->
+  <nav class="admin-menu" id="menu" aria-label="Menu de l’administration" hidden>
+    <ul class="admin-menu-liste">
+      <li><button class="admin-menu-lien" type="button" data-menu="page">À propos</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="bandeau">Bandeau d’alerte</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="partage">Partage</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="armes">Armes</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="accueil">Accueil</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="liste">Articles</button></li>
+    </ul>
+  </nav>
+
   <main class="admin-principal">
     <!-- Écran 1 : connexion -->
     <section class="admin-ecran" id="ecran-connexion" aria-labelledby="titre-connexion">
