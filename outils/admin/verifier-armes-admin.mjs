@@ -54,7 +54,7 @@ console.log('\n# Ouverture');
 const { page, contexte, erreurs } = await nouvellePage();
 await connecter(page);
 const ordre = await page.$$eval('#menu [data-menu]', (bs) => bs.map((b) => b.dataset.menu));
-verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'bandeau', 'armes', 'page', 'partage']), `menu : « Armes » en quatrième, après Articles, Accueil, Bandeau (${ordre.join(', ')})`);
+verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'jeu', 'bandeau', 'armes', 'page', 'partage']), `menu : « Armes » en cinquième, après Articles, Accueil, Jeu, Bandeau (${ordre.join(', ')})`);
 await ouvrirArmes(page);
 const n = await page.$$eval('#armes-liste li', (lis) => lis.length);
 verifier(n === initial.armes.length, `armes lues dans contenus/armes.json (${n})`);

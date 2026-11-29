@@ -101,7 +101,7 @@ const limiteCorps = (maxSize) =>
  */
 export function creerApp({
   config, db, journal, maintenant = () => Date.now(), fetchGithub = (...a) => fetch(...a), fetchAnnonce = (...a) => fetch(...a),
-  fetchJeu = (...a) => fetch(...a), verifierOidc = creerVerificateurOidc({ maintenant }),
+  fetchJeu = (...a) => fetch(...a), verifierOidc = creerVerificateurOidc({ maintenant, adresseCles: config.clesTache }),
 }) {
   const app = new Hono();
 

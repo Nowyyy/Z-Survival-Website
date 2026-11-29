@@ -53,7 +53,7 @@ console.log('\n# Ouverture');
 const { page, contexte, erreurs } = await nouvellePage();
 await connecter(page);
 const ordre = await page.$$eval('#menu [data-menu]', (bs) => bs.map((b) => b.dataset.menu));
-verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'bandeau', 'armes', 'page', 'partage']), `menu : Articles, Accueil, Bandeau, Armes, À propos, Partage (${ordre.join(', ')})`);
+verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'jeu', 'bandeau', 'armes', 'page', 'partage']), `menu : Articles, Accueil, Jeu, Bandeau, Armes, À propos, Partage (${ordre.join(', ')})`);
 await ouvrirDepuisListe(page, 'bandeau');
 await page.waitForSelector('#ecran-bandeau:not([hidden])');
 let liste = await textesListe(page);

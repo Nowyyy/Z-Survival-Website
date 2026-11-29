@@ -26,15 +26,16 @@ function lireMorceau(texte) {
 }
 
 /**
- * Crée un vérificateur. fetchCles : appel HTTP des clés (remplaçable dans les tests) ; maintenant : horloge en ms.
+ * Crée un vérificateur. fetchCles : appel HTTP des clés (remplaçable dans les tests) ; maintenant : horloge en ms ;
+ * adresseCles : clés publiques de Google (une autre adresse n'est acceptée qu'hors production : banc local, config.js).
  * verifier(jeton, { audience, email }) → charge utile, ou lève ErreurOidc (raison courte, jamais le jeton).
  */
-export function creerVerificateurOidc({ fetchCles = (...a) => fetch(...a), maintenant = () => Date.now() } = {}) {
+export function creerVerificateurOidc({ fetchCles = (...a) => fetch(...a), maintenant = () => Date.now(), adresseCles = ADRESSE_CLES_GOOGLE } = {}) {
   let cache = { cles: null, jusqua: 0 };
 
   async function cles(forcer = false) {
     if (!forcer && cache.cles && cache.jusqua > maintenant()) return cache.cles;
-    const r = await fetchCles(ADRESSE_CLES_GOOGLE, { signal: AbortSignal.timeout(5000) });
+    const r = await fetchCles(adresseCles, { signal: AbortSignal.timeout(5000) });
     if (!r.ok) throw new ErreurOidc('clés de Google injoignables');
     const json = await r.json();
     const parId = new Map((Array.isArray(json?.keys) ? json.keys : []).filter((k) => k?.kty === 'RSA' && k.kid).map((k) => [k.kid, k]));

@@ -37,6 +37,7 @@
     <ul class="admin-menu-liste">
       <li><button class="admin-menu-lien" type="button" data-menu="liste">Articles</button></li>
       <li><button class="admin-menu-lien" type="button" data-menu="accueil">Accueil</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="jeu">Jeu</button></li>
       <li><button class="admin-menu-lien" type="button" data-menu="bandeau">Bandeau</button></li>
       <li><button class="admin-menu-lien" type="button" data-menu="armes">Armes</button></li>
       <li><button class="admin-menu-lien" type="button" data-menu="page">À propos</button></li>
@@ -290,6 +291,10 @@
           </label>
         </div>
         <p class="admin-accueil-recap" id="accueil-recap" aria-live="polite"></p>
+        <div class="admin-jeu-boutons" id="accueil-jeu" hidden>
+          <button class="admin-bouton admin-bouton-discret" id="accueil-depuis-jeu" type="button">Reprendre l’heure de la sortie du jeu</button>
+          <span class="admin-aide" id="accueil-jeu-texte"></span>
+        </div>
         <p class="admin-aide">Conseil : programmez <strong>au moins 15 minutes à l’avance</strong> pour être pile à l’heure (la mise en ligne prend environ une minute). À l’heure dite, le changement se fait tout seul : il n’y a rien d’autre à faire.</p>
         <div class="admin-actions">
           <button class="bouton bouton-principal" id="accueil-programmer" type="button">Programmer</button>
@@ -297,6 +302,84 @@
       </div>
 
       <p class="admin-erreur" id="erreur-accueil" role="alert" hidden></p>
+    </section>
+
+    <!-- Écran 9 : publication du jeu planifiée (lot publication-jeu, Docs/ref/publication-jeu.md) : version, Pull Request, hash (lu sur la PR),
+         heure de Paris (et UTC) ; liaison avec une publication programmée du site ; essai à blanc ; état lu dans GitHub ; annulation.
+         Le serveur envoie la demande au mécanisme du jeu 30 minutes avant l'heure (tâche planifiée) ; le jeton du jeu ne quitte jamais le serveur. -->
+    <section class="admin-ecran" id="ecran-jeu" aria-labelledby="titre-jeu" hidden>
+      <div class="admin-barre admin-barre-retour">
+        <span class="admin-statut" id="jeu-statut" data-statut="nouveau"></span>
+        <button class="admin-bouton admin-bouton-discret" id="jeu-actualiser" type="button">Actualiser</button>
+      </div>
+      <h1 class="admin-titre" id="titre-jeu">Publication du jeu</h1>
+      <p class="admin-aide">Planifiez ici la sortie d’une nouvelle version du jeu, à la même minute qu’une publication programmée du site. Le serveur envoie la demande au mécanisme de publication du jeu <strong>30 minutes avant l’heure</strong> ; le jeu change à l’heure dite. Faites d’abord un <strong>essai à blanc</strong> : il vérifie tout sans rien publier.</p>
+      <p class="admin-jeu-alerte" id="jeu-jeton-absent" role="status" hidden><strong>Jeton absent.</strong> Le jeton GitHub du jeu n’est pas encore rangé sur le serveur : rien ne peut être envoyé au jeu. Marche à suivre : <code>Docs/ref/publication-jeu.md</code>, « Jeton du jeu ». Le site n’est pas concerné.</p>
+
+      <div class="admin-carte" id="jeu-carte-active" hidden>
+        <h2 class="admin-sous-titre">Sortie planifiée</h2>
+        <div id="jeu-active"></div>
+        <div class="admin-jeu-boutons">
+          <button class="admin-bouton" id="jeu-annuler" type="button">Annuler</button>
+        </div>
+      </div>
+
+      <form class="admin-carte" id="formulaire-jeu" novalidate>
+        <h2 class="admin-sous-titre" id="jeu-titre-formulaire">Nouvelle sortie</h2>
+        <div class="admin-jeu-ligne">
+          <label class="admin-champ">
+            <span class="admin-etiquette">Version</span>
+            <input id="jeu-version" type="text" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="v0.9">
+          </label>
+          <label class="admin-champ">
+            <span class="admin-etiquette">Pull Request (numéro)</span>
+            <input id="jeu-pr" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="123">
+          </label>
+        </div>
+        <div class="admin-jeu-boutons">
+          <button class="admin-bouton admin-bouton-discret" id="jeu-lire-pr" type="button">Lire la Pull Request</button>
+        </div>
+        <p class="admin-aide" id="jeu-pr-info" aria-live="polite"></p>
+        <label class="admin-champ">
+          <span class="admin-etiquette">Hash validé (40 caractères)</span>
+          <input id="jeu-sha" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" class="admin-jeu-hash">
+        </label>
+        <p class="admin-aide">Pré-rempli avec la tête de la Pull Request : vérifiez qu’il est identique au hash donné par l’agent du jeu (« PRÊT À PLANIFIER »).</p>
+        <label class="admin-champ">
+          <span class="admin-etiquette">Liée à une publication programmée du site</span>
+          <select id="jeu-liaison"><option value="">Aucune</option></select>
+        </label>
+        <p class="admin-aide" id="jeu-liaison-info"></p>
+        <div class="admin-accueil-quand">
+          <label class="admin-champ">
+            <span class="admin-etiquette">Date de sortie</span>
+            <input id="jeu-date" type="date" autocomplete="off">
+          </label>
+          <label class="admin-champ">
+            <span class="admin-etiquette">Heure de sortie (heure de Paris)</span>
+            <input id="jeu-heure" type="time" step="60" autocomplete="off">
+          </label>
+        </div>
+        <p class="admin-accueil-recap" id="jeu-heures" aria-live="polite"></p>
+        <p class="admin-aide">Planifiez <strong>au moins 40 minutes à l’avance</strong>. Une seule sortie du jeu peut être planifiée à la fois.</p>
+        <div class="admin-actions">
+          <button class="bouton bouton-principal" id="jeu-planifier" type="button">Planifier la sortie…</button>
+          <button class="admin-bouton" id="jeu-essai" type="button">Essai à blanc</button>
+          <button class="admin-bouton admin-bouton-discret" id="jeu-brouillon" type="button">Garder en brouillon</button>
+        </div>
+      </form>
+
+      <div class="admin-jeu-colonne">
+        <div class="admin-carte">
+          <h2 class="admin-sous-titre">Essais à blanc</h2>
+          <ol class="admin-jeu-liste" id="jeu-essais"></ol>
+        </div>
+        <div class="admin-carte">
+          <h2 class="admin-sous-titre">Sorties précédentes</h2>
+          <ol class="admin-jeu-liste" id="jeu-historique"></ol>
+        </div>
+      </div>
+      <p class="admin-erreur" id="erreur-jeu" role="alert" hidden></p>
     </section>
 
     <!-- Écran 6 : aperçu de partage (lot 3f) : titre et description des balises Open Graph / Twitter d'index.html, réécrits par le serveur. -->

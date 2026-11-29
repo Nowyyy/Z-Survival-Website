@@ -44,6 +44,8 @@ export function lireConfig(env = process.env) {
     depotJeu: env.GITHUB_DEPOT_JEU || 'Nowyyy/Z-Survival',
     audienceTache: (env.TACHE_AUDIENCE || ADRESSE_SERVICE).replace(/\/+$/, ''),
     compteTache: env.TACHE_COMPTE || COMPTE_TACHE,
+    // Banc local seulement : adresse des clés publiques « de Google » (clés du banc). Ignorée en production (vraies clés de Google).
+    clesTache: !production && env.TACHE_CLES_URL ? env.TACHE_CLES_URL : 'https://www.googleapis.com/oauth2/v3/certs',
     // Origines http://localhost:* et http://127.0.0.1:* : autorisées hors production (tests locaux),
     // et en production seulement si ORIGINES_LOCALES=1.
     originesLocales: env.ORIGINES_LOCALES !== undefined ? env.ORIGINES_LOCALES === '1' : !production,

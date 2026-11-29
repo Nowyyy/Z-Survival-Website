@@ -83,14 +83,14 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
   const principal = await boite(page, '.admin-principal');
   if (large) {
     const menu = await menuEtat(page);
-    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['Articles', 'Accueil', 'Bandeau', 'Armes', 'À propos', 'Partage']) && menu.actif === 'liste',
+    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['Articles', 'Accueil', 'Jeu', 'Bandeau', 'Armes', 'À propos', 'Partage']) && menu.actif === 'liste',
       `menu à gauche : ${menu.libelles.join(', ')} ; « Articles » marqué`);
     verifier(cote(await boite(page, '#menu'), principal) && principal.l >= Math.min(l, 1920) - 224 - 2, `contenu à droite du menu, sur toute la largeur restante (${principal.l} px)`);
     verifier(pages === null && art[0] === art[1], 'plus de « Pages du site » ; articles en grille (deux sur la même ligne)');
   } else {
     const menu = await menuEtat(page);
     const rangee = await boite(page, '#menu');
-    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['Articles', 'Accueil', 'Bandeau', 'Armes', 'À propos', 'Partage']) && menu.actif === 'liste' && rangee && rangee.l === l && dessous(await boite(page, '#liste-articles'), rangee),
+    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['Articles', 'Accueil', 'Jeu', 'Bandeau', 'Armes', 'À propos', 'Partage']) && menu.actif === 'liste' && rangee && rangee.l === l && dessous(await boite(page, '#liste-articles'), rangee),
       `menu en rangée en haut, sur toute la largeur : ${menu.libelles.join(', ')} ; « Articles » marqué`);
     verifier(principal.l <= 736 + 1, `colonne d'avant (${principal.l} px)`);
     verifier(pages === null && art[1] > art[0], 'plus de « Pages du site » ; articles l’un sous l’autre');

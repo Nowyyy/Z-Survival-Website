@@ -10,7 +10,7 @@ import { fabriquer, ORIGINE } from './aide.js';
 import { jeuSimule } from './jeu-simule.js';
 import { creerVerificateurOidc, ADRESSE_CLES_GOOGLE } from '../src/oidc.js';
 import { parisVersMs, heures } from '../src/publication-jeu.js';
-import { ADRESSE_SERVICE, COMPTE_TACHE } from '../src/config.js';
+import { ADRESSE_SERVICE, COMPTE_TACHE, lireConfig, valeursSecretes } from '../src/config.js';
 import { fichierAccueil } from '../src/accueil.js';
 import { creerJeton } from '../src/jeton.js';
 
@@ -367,5 +367,16 @@ describe('origine', () => {
     const r = await s.requete('GET', '/api/admin/jeu', { jeton: jt(), origine: ORIGINE });
     assert.equal(r.statut, 200);
     assert.equal(r.entetes.get('Access-Control-Allow-Origin'), ORIGINE);
+  });
+});
+
+describe('configuration', () => {
+  test('en production, les clés OIDC sont toujours celles de Google ; le jeton du jeu est masqué dans le journal', () => {
+    const prod = lireConfig({ NODE_ENV: 'production', TACHE_CLES_URL: 'http://127.0.0.1:1/cles', GITHUB_JETON_JEU: JETON_JEU });
+    assert.equal(prod.clesTache, ADRESSE_CLES_GOOGLE);
+    assert.equal(prod.audienceTache, ADRESSE_SERVICE);
+    assert.equal(prod.compteTache, COMPTE_TACHE);
+    assert.ok(valeursSecretes(prod).includes(JETON_JEU));
+    assert.equal(lireConfig({ NODE_ENV: 'test', TACHE_CLES_URL: 'http://127.0.0.1:1/cles' }).clesTache, 'http://127.0.0.1:1/cles');
   });
 });
