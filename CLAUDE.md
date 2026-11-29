@@ -91,13 +91,13 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   Pied de page : © No Way Studio, licences des polices, contact `contact@zsurvival-game.com` (lien mailto).
 - `main.html` : ancienne page principale, simple redirection vers `./#news` (garde l'ancre).
 - `admin/` (lot 3b) : page d'administration des actualités (noindex, non reliée au site, français seulement, CSP stricte),
-  mode d'emploi `Docs/ref/admin.md` ; « Pages du site » : page « À propos », bandeau d'alerte (lot 3d), aperçu de partage (lot 3f),
+  mode d'emploi `Docs/ref/admin.md` ; **menu des catégories**, seule navigation, sur tous les écrans après la connexion : **Articles, Accueil,
+  Bandeau, Armes, À propos, Partage** (rangée collée en haut sur téléphone et tablette, colonne fixe à gauche sur ordinateur ; `<nav id="menu">`,
+  `outils/admin/verifier-retour.mjs`) : page « À propos », bandeau d'alerte (lot 3d), aperçu de partage (lot 3f),
   armes (lot 6a : affichée ou « ? », descriptions FR / EN, statistiques et leur affichage), accueil (lot 5b : une fiche par version de la table,
-  vidéos, aperçu sur cet appareil, version montrée tout de suite ou programmée, retour à une ancienne) ; bouton « ← Articles » collé en haut de chaque
-  écran (`outils/admin/verifier-retour.mjs`). **Sur ordinateur (1100 px et plus)**, l'admin occupe toute la largeur, avec un **menu à gauche toujours
-  visible** (À propos, Bandeau d'alerte, Partage, Armes, Accueil, Articles ; il remplace « Pages du site » et « ← Articles ») (colonnes,
-  grilles, aperçu en direct de l'article ; bloc `@media (min-width: 1100px)` en fin de `admin/admin.css`, vérifié par `outils/admin/verifier-ordinateur.mjs`) ;
-  téléphone et tablette inchangés.
+  vidéos, aperçu sur cet appareil, version montrée tout de suite ou programmée, retour à une ancienne). **Sur ordinateur (1100 px et plus)**,
+  l'admin occupe toute la largeur (colonnes, grilles, aperçu en direct de l'article ; bloc `@media (min-width: 1100px)` en fin de
+  `admin/admin.css`, vérifié par `outils/admin/verifier-ordinateur.mjs`).
 - `css/`, `js/` : styles et scripts ; `js/site.js` : script de la page (molette prise en main sur ordinateur : une section par geste, dans le sens de la molette) ; `js/textes.js` : tous les textes
   (blocs `fr` et `en`, mêmes clés) ; `js/i18n.js` : langue (priorité : `?lang=`, puis choix gardé du globe, puis langue du navigateur :
   français pour les visiteurs francophones, anglais pour les autres ; aucune géolocalisation) ;

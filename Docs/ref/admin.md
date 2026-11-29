@@ -5,15 +5,16 @@ Adresse : **https://zsurvival-game.com/admin/** (l'ancienne adresse https://nowy
 
 Ce que vous écrivez ici apparaît dans la section **Actualités** du site, en français et, si vous le voulez, en anglais.
 
-Sur chaque écran (article, page « À propos », bandeau, aperçu de partage, armes, accueil), le bouton **← Articles** et le statut restent **collés en
-haut de l'écran**, sous la barre « Administration », même quand on fait défiler une longue page (vérification :
-`node outils/admin/verifier-retour.mjs`).
+**Menu des catégories**, sur tous les écrans après la connexion : **Articles**, **Accueil**, **Bandeau**, **Armes**, **À propos**,
+**Partage**. L'écran affiché y est marqué en rouge ; on passe directement d'un écran à l'autre (s'il reste un texte non enregistré, une
+confirmation est demandée). C'est la seule navigation de l'admin (il a remplacé « Pages du site » et les boutons « ← Articles ») ; le statut
+de l'écran (« Publié », « Non enregistré »…) est en haut à droite, au-dessus du titre.
+- **Téléphone et tablette** : rangée de boutons **collée en haut**, sous la barre « Administration », même quand on fait défiler une longue
+  page ; si elle déborde, elle défile de côté (glisser du doigt), et l'écran affiché y est toujours ramené en vue.
+- **Ordinateur** (écran de 1100 px de large ou plus) : **colonne fixe à gauche**, toujours visible.
+(Vérification : `node outils/admin/verifier-retour.mjs`.)
 
-**Sur ordinateur** (écran de 1100 px de large ou plus), l'admin occupe toute la largeur de l'écran ; sur téléphone et tablette, rien ne
-change :
-- **Menu à gauche, toujours visible**, quel que soit l'écran : **À propos**, **Bandeau d'alerte**, **Partage**, **Armes**, **Accueil**,
-  **Articles**. L'écran affiché y est marqué en rouge ; on passe directement d'un écran à l'autre (s'il reste un texte non enregistré, une
-  confirmation est demandée). Il remplace « Pages du site » et le bouton « ← Articles » (la barre du haut garde le statut de l'écran).
+**Sur ordinateur**, l'admin occupe aussi toute la largeur de l'écran ; sur téléphone et tablette, une seule colonne comme avant :
 - **Articles** : les articles en grille.
 - **Article** : le texte à gauche (grand champ), l'image et la publication dessous, côte à côte ; à droite, un **aperçu en direct** de la
   carte et de l'article tels que sur le site, qui suit la frappe et l'onglet Français / English (le bouton « Aperçu » reste disponible).
@@ -109,14 +110,14 @@ plus** (le serveur garde la liste en mémoire 60 secondes). Pour le voir : https
   d'ici une minute), **sauf si un autre article l'utilise** : elle est alors gardée. Le message après la suppression dit ce qu'il
   est advenu de l'image. Si GitHub ne répond pas, l'article est quand même supprimé et l'image, devenue « Inutilisée », pourra être
   supprimée plus tard depuis **Réutiliser une image**.
-- Quitter l'éditeur (**← Articles**, fermer l'onglet…) avec des modifications non enregistrées : la page demande confirmation.
+- Quitter l'éditeur (menu, fermer l'onglet…) avec des modifications non enregistrées : la page demande confirmation.
 
 ## 7. Liste des articles
 Tous les articles, du plus récent au plus ancien, avec leur statut (**Publié** en rouge, **Brouillon** en pointillés jaunes) et
 « FR seulement » s'il n'y a pas de version anglaise. Toucher un article pour l'ouvrir.
 
 ## 8. Page « À propos »
-En haut de l'écran, au-dessus de la liste des articles : **Pages du site** → **Modifier la page « À propos »**.
+Menu → **À propos**.
 1. La page s'ouvre avec les **textes actuels** du site (au premier passage, les textes d'origine), en **deux blocs**, dans l'ordre du
    site (lot 3e) :
    - **Bloc du jeu** : le **titre** (à l'origine « Le jeu ») et le **texte** à côté de l'image du jeu ;
@@ -159,7 +160,7 @@ Le script ne touche à rien d'autre. Il vérifie le jeton auprès de GitHub, le 
 Message **« GitHub refuse le jeton des images »** dans l'admin : jeton expiré ou révoqué → en créer un nouveau et le ranger.
 
 ## 9. Bandeau d'alerte de l'accueil (lot 3d)
-En haut de l'écran : **Pages du site** → **Modifier le bandeau d’alerte** (sous « À propos »).
+Menu → **Bandeau**.
 1. L'écran montre les **messages actuels**, dans l'ordre où ils défilent en bas de l'accueil, et un **aperçu** du bandeau (FR / EN).
    Le titre du **dernier article publié** passe tout seul en tête (« Dernière transmission : … ») : rien à faire pour lui.
 2. Pour chaque message : texte **français** (obligatoire) et **anglais** (facultatif : sans lui, le site anglais affiche le français),
@@ -172,14 +173,14 @@ En haut de l'écran : **Pages du site** → **Modifier le bandeau d’alerte** (
    `main`) ; le site est republié et les nouveaux messages sont sur l'accueil **environ une minute plus tard**.
    **Annuler les changements** revient aux messages enregistrés tant que vous n'avez pas enregistré.
 - Si le bandeau a été modifié ailleurs pendant ce temps (autre onglet, ou directement sur GitHub), l'enregistrement est refusé pour ne rien
-  écraser : revenez à **← Articles**, rouvrez le bandeau (il relit la dernière version) et refaites vos changements.
+  écraser : revenez à **Articles** (menu), rouvrez le bandeau (il relit la dernière version) et refaites vos changements.
 - Il faut le **jeton GitHub** (le même que pour les images, voir plus bas) : sans lui, l'écran affiche « pas encore configurée ».
 - Aucun message affiché et aucun article publié : le bandeau disparaît de l'accueil.
 - On peut toujours modifier le fichier à la main sur GitHub (`Docs/ref/contenus.md`) : l'admin relit le fichier à chaque ouverture.
 
 ## 10. Aperçu de partage (lot 3f)
 Ce que montrent **Discord, WhatsApp et les réseaux sociaux** quand on partage `zsurvival-game.com` : un titre, une description et l'image de
-l'accueil (fixe, `img/partage.jpg`). **Pages du site → Modifier l'aperçu de partage (Discord, WhatsApp…)** :
+l'accueil (fixe, `img/partage.jpg`). **Menu → Partage** :
 1. L'écran s'ouvre avec le titre et la description en ligne.
 2. Changer le **titre** (90 caractères au plus) et la **description** (300 au plus) : texte simple, sur une ligne, en français (les réseaux
    n'affichent qu'une version). L'aperçu, à la manière de Discord, suit la frappe.
@@ -193,7 +194,7 @@ l'accueil (fixe, `img/partage.jpg`). **Pages du site → Modifier l'aperçu de p
 
 ## 11. Armes de la section Armes (lot 6a)
 La section **Armes** du site présente les armes du jeu ; chacune est **cachée** (un « ? » : ni image, ni nom, ni description) tant que vous
-ne l'affichez pas. **Pages du site → Modifier les armes (affichage, descriptions, statistiques)** :
+ne l'affichez pas. **Menu → Armes** :
 1. **Chapitres** : menu à gauche (sur téléphone : rangée de boutons au-dessus des armes), avec pour chaque chapitre le nombre d'armes et
    d'armes affichées. Seules les armes du chapitre choisi sont montrées ; le dernier chapitre est choisi à l'ouverture. Les chapitres et
    les armes de chaque chapitre se règlent dans `contenus/armes.json` (`Docs/ref/armes.md`, « Chapitres »).
@@ -219,7 +220,7 @@ ne l'affichez pas. **Pages du site → Modifier les armes (affichage, descriptio
 ## 12. Accueil : les versions de l'accueil (lot 5b)
 L'accueil du site existe en plusieurs **versions** : **v1** (« Accueil d'origine », la vidéo d'origine), **v2** (« Accueil 1942 » : Kar98k,
 Colt, tenues et décor de 1942), puis chaque nouvelle version préparée plus tard (v3, v4…), qui **apparaît toute seule** dans ce menu. Une
-seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Pages du site → Accueil** :
+seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Menu → Accueil** :
 1. **Ce que voit le public** : la version montrée en clair (« v1 · Accueil d'origine »…), et le changement programmé s'il y en a un
    (« Programmé : l'accueil « v2 · Accueil 1942 » apparaîtra le … à … »), avec **Annuler la programmation**.
 2. **Versions** : une fiche par version, **la plus récente en haut** : son numéro, son titre, sa description, et les repères « Montrée au
@@ -279,7 +280,7 @@ serveur. Il ne touche à rien d'autre.
 - Mise en page ordinateur : bloc `@media (min-width: 1100px)` en fin de `admin/admin.css` (seul endroit ; en dessous, rien ne change) ;
   menu de gauche : `<nav id="menu">` d'`admin/index.html`, `majMenu()` et `quitterEcranAffiche()` dans `admin/admin.js` (nouvel écran : une
   entrée `data-menu` de plus, et son ouverture dans le gestionnaire du menu) ; aperçu en direct de l'éditeur : `planifierDirect()`.
-  Dans les vérifications, `ouvrirDepuisListe()` (`outils/admin/banc.mjs`) passe par le menu sur ordinateur, par « Pages du site » sinon. Vérification : `node outils/admin/verifier-ordinateur.mjs`.
+  Dans les vérifications, `ouvrirDepuisListe()` et `revenirListe()` (`outils/admin/banc.mjs`) passent par le menu. Vérification : `node outils/admin/verifier-ordinateur.mjs`.
 - Fichiers : `admin/index.html`, `admin/admin.js`, `admin/admin.css` ; partagés avec le site : `js/config.js` (adresse du
   serveur), `js/markdown.js` (Markdown sûr), `js/article.js` (carte et article), `css/actualites.css`, `js/textes.js` (`news.*`).
 - Sécurité de la page : `Content-Security-Policy` stricte en tête de `admin/index.html` (scripts et styles du site seulement,
