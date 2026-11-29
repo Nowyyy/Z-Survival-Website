@@ -10,13 +10,12 @@
 // - Accueil quitté (News…) ou onglet caché : la vidéo est mise en pause, elle reprend au retour ; page ouverte sur une autre section :
 //   rien n'est téléchargé avant l'arrivée sur l'accueil.
 // - ?video=0 (atelier : scene/apercu.html, où la scène 3D tourne dessous) : pas de vidéo.
-import { TEMPS_AFFICHE } from './accueil-boucle.js';
+// - Lot 5b : fichiers et instant de l'affiche de la version choisie (v1 ou v2, js/accueil-version.js, table VERSIONS_ACCUEIL de
+//   js/accueil-boucle.js). La source n'est posée qu'APRÈS cette décision : jamais de v1 qui démarre puis saute en v2, et les fichiers d'une
+//   version qui n'est pas affichée ne sont jamais téléchargés.
 import { mouvementReduit } from './i18n.js';
+import { versionAccueil } from './accueil-version.js';
 
-export const VIDEOS = {
-  portrait: { mp4: 'img/accueil/accueil-9x16.mp4', affiche: 'img/accueil/accueil-9x16.webp' },
-  paysage: { mp4: 'img/accueil/accueil-16x9.mp4', affiche: 'img/accueil/accueil-16x9.webp' },
-};
 const ATTENTE_POLICES_MS = 1500;
 
 function videoDemandee() {
@@ -29,7 +28,8 @@ export function installerVideo(video, section) {
   const portrait = window.matchMedia('(orientation: portrait)');
   const forme = () => (portrait.matches ? 'portrait' : 'paysage');
   let actuelle = null; // forme de la source chargée
-  let reprise = TEMPS_AFFICHE; // instant où reprendre après un changement de source
+  let videos = null; // fichiers de la version choisie (connus avant la première source)
+  let reprise = 0; // instant où reprendre : celui de l'affiche de la version, puis celui de la vidéo après un changement de source
   let surAccueil = false; // mis à jour par l'observateur ci-dessous (premier appel tout de suite)
   let pret = false; // polices du titre chargées (ou délai écoulé)
   let bloquee = false; // lecture automatique refusée par le navigateur
@@ -57,8 +57,8 @@ export function installerVideo(video, section) {
     if (actuelle) reprise = video.currentTime; // rotation : même instant de la boucle dans l'autre version
     actuelle = voulue;
     video.classList.remove('est-lue'); // l'affiche de la nouvelle forme (<picture>) le temps du chargement
-    video.poster = VIDEOS[voulue].affiche;
-    video.src = VIDEOS[voulue].mp4;
+    video.poster = videos[voulue].affiche;
+    video.src = videos[voulue].mp4;
     video.dataset.forme = voulue;
     const t = reprise;
     video.addEventListener('loadedmetadata', () => {
@@ -85,7 +85,9 @@ export function installerVideo(video, section) {
   document.addEventListener('pointerdown', () => { if (bloquee) jouer(); }, { passive: true });
 
   const polices = document.fonts?.ready ?? Promise.resolve();
-  Promise.race([polices, new Promise((ok) => { setTimeout(ok, ATTENTE_POLICES_MS); })])
+  const policesOuDelai = Promise.race([polices, new Promise((ok) => { setTimeout(ok, ATTENTE_POLICES_MS); })]);
+  Promise.all([policesOuDelai, versionAccueil])
+    .then(([, choix]) => { videos = choix.version.videos; reprise = choix.version.affiche; })
     .then(() => new Promise((ok) => { requestAnimationFrame(() => ok()); }))
     .then(() => { pret = true; if (surAccueil) charger(); });
   return video;

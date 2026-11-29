@@ -35,6 +35,7 @@ jobs:
           # favicon.ico, site.webmanifest : icônes et manifeste (lot 4a, outils/icones/fabriquer.mjs), à la racine du site.
           # robots.txt, sitemap.xml : référencement (lot 4a, Docs/ref/referencement.md), une seule page indexable.
           # img/accueil/ : vidéos et affiches de l'accueil (lot 2b) ; sons/ : coup de feu du jeu, copie figée (lot 2b).
+          # img/accueil-v2/ : vidéos et affiches de la v2 (lot 5b), affichées seulement si contenus/accueil.json (réglé depuis l'admin) le dit.
           # admin/ : page d'administration des actualités (lot 3b), noindex, non reliée au site (Docs/ref/admin.md).
           # img/actus/ : images des articles, ajoutées par le serveur (commit sur main) ; ce workflow les republie.
           # contenus/ : contenus modifiables sans toucher au code (bandeau d'alerte…), lus par le site (Docs/ref/contenus.md).

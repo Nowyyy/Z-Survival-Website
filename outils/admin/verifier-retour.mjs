@@ -1,6 +1,6 @@
 // Bouton de retour flottant de l'admin (demande du propriétaire) : node outils/admin/verifier-retour.mjs
 // Banc local (outils/admin/banc.mjs). Sur chaque écran qui a un bouton « ← Articles » (article, page « À propos », bandeau d'alerte, aperçu
-// de partage, armes), à 320, 375 et 1440 px : une fois la page défilée jusqu'en bas, le bouton reste collé juste sous la barre
+// de partage, armes, accueil), à 320, 375 et 1440 px : une fois la page défilée jusqu'en bas, le bouton reste collé juste sous la barre
 // « Administration », visible, non recouvert (c'est lui qui reçoit un clic en son centre), et il ramène bien à la liste des articles.
 import { createRequire } from 'node:module';
 import { demarrerBanc } from './banc.mjs';
@@ -21,6 +21,7 @@ const ECRANS = [
   { nom: 'bandeau d’alerte', ouvrir: '#ouvrir-bandeau', ecran: '#ecran-bandeau', retour: '#bandeau-retour' },
   { nom: 'aperçu de partage', ouvrir: '#ouvrir-partage', ecran: '#ecran-partage', retour: '#partage-retour' },
   { nom: 'armes', ouvrir: '#ouvrir-armes', ecran: '#ecran-armes', retour: '#armes-retour' },
+  { nom: 'accueil', ouvrir: '#ouvrir-accueil', ecran: '#ecran-accueil', retour: '#accueil-retour' },
 ];
 
 const banc = await demarrerBanc();

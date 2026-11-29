@@ -66,6 +66,10 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
 - Armes (lot 6a, `serveur/src/armes.js`) : l'admin règle dans `contenus/armes.json` l'affichage (« ? »), les descriptions FR / EN, les
   statistiques (0 à 100) et leur affichage ; même jeton et même principe que le bandeau (commit « Z-Survival admin », 409 si le fichier a
   changé) ; le reste du fichier (venu du jeu par `outils/armes/copier-armes.mjs`) est gardé, même mise en forme que l'outil.
+- Accueil v1 / v2 (lot 5b, `serveur/src/accueil.js`) : l'admin règle dans `contenus/accueil.json` la version active et une éventuelle bascule
+  programmée (version visée, date ISO 8601 à l'heure de Paris avec son décalage) ; même jeton et même principe que le bandeau (commit
+  « Z-Survival admin », 409 si le fichier a changé) ; date passée ou invalide et version inconnue refusées. C'est le navigateur du visiteur
+  qui applique une bascule dont l'heure est passée.
 - Connexion admin sans cookie (domaines différents) : jeton signé dans `Authorization: Bearer`. Migrations versionnées
   dans `serveur/migrations/` (nouveau fichier `NNN_…sql`, jamais modifier une migration déployée).
 
@@ -87,7 +91,8 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
 - `main.html` : ancienne page principale, simple redirection vers `./#news` (garde l'ancre).
 - `admin/` (lot 3b) : page d'administration des actualités (noindex, non reliée au site, français seulement, CSP stricte),
   mode d'emploi `Docs/ref/admin.md` ; « Pages du site » : page « À propos », bandeau d'alerte (lot 3d), aperçu de partage (lot 3f),
-  armes (lot 6a : affichée ou « ? », descriptions FR / EN, statistiques et leur affichage) ; bouton « ← Articles » collé en haut de chaque
+  armes (lot 6a : affichée ou « ? », descriptions FR / EN, statistiques et leur affichage), accueil (lot 5b : v1 / v2, lecteur des vidéos v2,
+  aperçu sur cet appareil, activation immédiate ou programmée, retour à la v1) ; bouton « ← Articles » collé en haut de chaque
   écran (`outils/admin/verifier-retour.mjs`).
 - `css/`, `js/` : styles et scripts ; `js/site.js` : script de la page (molette prise en main sur ordinateur : une section par geste, dans le sens de la molette) ; `js/textes.js` : tous les textes
   (blocs `fr` et `en`, mêmes clés) ; `js/i18n.js` : langue (priorité : `?lang=`, puis choix gardé du globe, puis langue du navigateur :
@@ -102,8 +107,13 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   `css/actualites.css` : styles des actualités ;
   `js/musique.js` : musique M2 et boutons de son à côté de chaque globe (règles : `Docs/ref/musique.md`, volume : constante `VOLUME`).
   `js/accueil-boucle.js` : **seules valeurs de temps** de la boucle (`DUREE_BOUCLE`, **`TEMPS_TIR` = 5,2 s**, **`TEMPS_TIR_P2` = 2,6 s**,
-  `TEMPS_TIRS`, `IMAGES_PAR_SECONDE`, `TEMPS_AFFICHE`), partagées par la scène, la fabrication des vidéos et le site ;
-  `js/accueil-video.js` : vidéo de l'accueil (16:9 ou 9:16 selon la forme de l'écran, affiche seule en mouvement réduit, `?video=0` pour l'atelier) ;
+  `TEMPS_TIRS`, `IMAGES_PAR_SECONDE`, `TEMPS_AFFICHE`), partagées par la scène, la fabrication des vidéos et le site ; et (lot 5b) la **table
+  unique des versions de l'accueil** `VERSIONS_ACCUEIL` (v1, v2 : vidéos, affiches, instants des tirs, durée de la boucle), seul endroit où
+  décrire ce qui diffère entre elles ;
+  `js/accueil-version.js` (lot 5b) : choix de la version de l'accueil **avant** de poser la source de la vidéo : aperçu de l'admin sur cet
+  appareil (localStorage, 2 h au plus), sinon `contenus/accueil.json` (hors cache, bascule programmée passée appliquée), sinon v1 ; **aucun
+  paramètre d'adresse ne change la version** ; affiche cachée jusqu'à la décision ; la v2 n'est téléchargée que si elle est affichée ;
+  `js/accueil-video.js` : vidéo de l'accueil (16:9 ou 9:16 selon la forme de l'écran, fichiers de la version choisie, affiche seule en mouvement réduit, `?video=0` pour l'atelier) ;
   `js/accueil-entree.js` : entrée en scène de l'accueil (chute du Z copiée du jeu dans `css/accueil-chute-z.css`, puis grain VHS ; 1,5 s,
   première visite de la session, `?intro=1` la force) ;
   `js/accueil-accroche.js` : accroche « radio de survie » (écriture lettre par lettre pendant l'entrée ; grésillement en CSS) ;
@@ -115,7 +125,7 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   d'intégration dans `Docs/ref/musique.md`) et planche d'écoute
   `planche.html` (noindex, non reliée au site) ; `outils/musique/` : script qui génère la musique (`Docs/ref/musique.md`).
 - `contenus/` : contenus modifiables sans toucher au code, aujourd'hui sur GitHub, plus tard par une interface d'administration
-  (`bandeau.json` : messages du bandeau d'alerte, modifiables depuis l'admin (lot 3d) ; format et marche à suivre : `Docs/ref/contenus.md`). Exception assumée à la règle
+  (`bandeau.json` : messages du bandeau d'alerte, modifiables depuis l'admin (lot 3d) ; `accueil.json` : version de l'accueil, v1 ou v2 (lot 5b) ; format et marche à suivre : `Docs/ref/contenus.md`). Exception assumée à la règle
   « textes dans `js/textes.js` », qui vaut pour les libellés fixes.
 - `img/actus/` (lot 3b) : images des articles, ajoutées par le serveur (commit « Z-Survival admin » sur `main`) : ne pas les retoucher à la main.
 - Racine : `favicon.ico`, `site.webmanifest`, `robots.txt`, `sitemap.xml` (lot 4a, publiés par `pages.yml`).
@@ -136,11 +146,13 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   `scene/apercu.html` (la scène sous la vraie page d'accueil, pour juger le rendu),
   `scene/jeu/` (copie figée du jeu, jamais retouchée), `scene/js/` (scène, poses, enrichissements), `scene/outils/`
   (copie, captures, vérification de la boucle ; Node + Playwright, non publiés). **La v1 reste celle de la vidéo publique : ne pas la modifier.**
-- `scene-v2/` (lot 5a) : scène v2 de l'accueil, **en coulisses** (noindex, `Disallow` dans `robots.txt`, reliée à rien) : nouvelles armes du jeu
-  (Kar98k, Colt), suivra les skins et la carte (`Docs/ref/scene-accueil-v2.md`) ; `scene-v2/jeu/` : copie figée refaite par
-  `node outils/scene/copier-jeu.mjs` (lecture seule de `dev`, `ORIGINE.json` avec empreintes) ; `planche.html` (v1 / v2, historique),
-  `apercu.html` ; vérification `node scene-v2/outils/verifier.mjs`. Sa vidéo (`outils/video/fabriquer.mjs --scene=v2`) ne va dans
-  `img/accueil/` que sur demande du propriétaire.
+- `scene-v2/` (lot 5a) : scène v2 de l'accueil (noindex, `Disallow` dans `robots.txt`, reliée à rien) : nouvelles armes du jeu
+  (Kar98k, Colt), tenues et décor d'époque, suivra les skins et la carte (`Docs/ref/scene-accueil-v2.md`, historique compris) ;
+  `scene-v2/jeu/` : copie figée refaite par `node outils/scene/copier-jeu.mjs` (lecture seule de `dev`, `ORIGINE.json` avec empreintes) ;
+  `index.html` (atelier) ; vérification `node scene-v2/outils/verifier.mjs` (planche et aperçu retirés au lot 5b : la v2 se regarde depuis
+  l'admin). Ses vidéos (`outils/video/fabriquer.mjs --scene=v2`) vont dans **`img/accueil-v2/`** (lot 5b, publiées), affichées seulement si
+  l'admin active la v2 (menu « Accueil » : tout de suite ou programmé, retour à la v1 à tout moment) ; `img/accueil/` (v1) ne change jamais.
+  Vérification des versions : `outils/video/verifier-versions.mjs` ; du menu « Accueil » : `outils/admin/verifier-accueil-admin.mjs`.
 - `armes/jeu/` (lot 6a) : copie figée des armes du jeu (lecture seule de `dev`, `ORIGINE.json`), **jamais publiée** ; `outils/armes/` :
   `copier-armes.mjs` (relevé, `contenus/armes.json` sans écraser les descriptions), `fabriquer-visuels.mjs` (`img/armes/`),
   `verifier-armes.mjs` (vérification) ; mode d'emploi `outils/armes/LISEZMOI.md`.

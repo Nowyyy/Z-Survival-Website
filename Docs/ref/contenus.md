@@ -51,3 +51,28 @@ serveur pour afficher le bandeau.
 Noms, catégories, ordre et descriptions FR / EN des armes du jeu (section Armes, en coulisses derrière l'interrupteur
 `SECTION_ARMES_ACTIVE`). Mis à jour par `node outils/armes/copier-armes.mjs`, qui ne touche jamais aux descriptions. Format et marche à
 suivre : `Docs/ref/armes.md`.
+
+## Version de l'accueil — `contenus/accueil.json` (lot 5b)
+
+Choisit la vidéo de l'accueil : **v1** (la vidéo d'origine, `img/accueil/`) ou **v2** (la scène v2, `img/accueil-v2/`). Réglé depuis la page
+d'administration (**Pages du site → Accueil**, `Docs/ref/admin.md`, section 12), qui le réécrit par le serveur (commit « Z-Survival admin »
+sur `main`, refus 409 si le fichier a changé entre-temps), comme le bandeau et les armes.
+
+```json
+{
+  "_aide": "…",
+  "versionActive": "v1",
+  "bascule": { "version": "v2", "le": "2026-12-24T18:00:00+01:00" }
+}
+```
+
+- `versionActive` : `"v1"` ou `"v2"`, la version affichée tant qu'aucune bascule n'est passée.
+- `bascule` : `null` (rien de programmé), ou une bascule programmée : `version` visée et `le`, **date ISO 8601 avec son décalage**, écrite
+  à l'heure de Paris (`+01:00` l'hiver, `+02:00` l'été). Passé cet instant (horloge de l'appareil du visiteur), le site affiche `version`.
+  Le serveur refuse une version inconnue, une date invalide, passée ou à plus d'un an, et une bascule vers la version déjà active.
+- **Fichier absent, illisible ou injoignable, version inconnue → v1**, sans rien afficher d'anormal.
+- Lecture : `js/accueil-version.js` (`SOURCE_ACCUEIL`), demandée dès la tête de page en contournant le cache du navigateur
+  (`cache: 'no-store'`), **avant** de poser la source de la vidéo. Ce que change chaque version (fichiers, instants des tirs, durée de la
+  boucle) : table `VERSIONS_ACCUEIL` de `js/accueil-boucle.js`.
+- Aucun paramètre d'adresse ne change la version. Seule exception, pour l'admin : l'aperçu sur un appareil (localStorage, 2 heures au plus).
+- À la main sur GitHub (toujours possible) : même marche à suivre que le bandeau ; garder les guillemets et le décalage de la date.

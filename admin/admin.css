@@ -133,6 +133,8 @@ body.admin {
 .admin input[type="text"],
 .admin input[type="password"],
 .admin input[type="datetime-local"],
+.admin input[type="date"],
+.admin input[type="time"],
 .admin textarea {
   width: 100%;
   min-height: var(--touch-target);
@@ -525,3 +527,34 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   .admin-arme-grille { grid-template-columns: 1fr; }
   .admin-arme-image { width: 88px; height: 44px; }
 }
+
+/* ---------- Accueil du site (lot 5b) : ancien (v1) ou nouvel accueil (v2) ---------- */
+.admin-accueil-version { font-family: var(--font-label); font-size: 1.25rem; letter-spacing: 0.03em; color: var(--color-text); }
+.admin-accueil-version[data-version="v2"] { color: var(--color-action-text); }
+.admin-accueil-programme {
+  padding: 10px 12px;
+  border: 1px dashed var(--color-warning);
+  border-radius: var(--radius-md);
+  color: var(--color-warning);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.admin-accueil-lecteur { display: flex; justify-content: center; margin: 12px 0 8px; }
+.admin-accueil-lecteur video {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+/* Téléphone : vidéo 9:16, pas plus haute que l'écran ; ordinateur : 16:9 sur toute la largeur. */
+.admin-accueil-lecteur[data-format="portrait"] video { aspect-ratio: 9 / 16; width: auto; max-width: 100%; height: min(70vh, 640px); }
+.admin-accueil-lecteur[data-format="paysage"] video { aspect-ratio: 16 / 9; }
+.admin-accueil-rappel { padding: 10px 12px; border-left: 3px solid var(--color-action); background: var(--color-surface-raised); line-height: 1.4; }
+.admin-accueil-quand { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 480px) { .admin-accueil-quand { grid-template-columns: 1fr 1fr; } }
+.admin-accueil-quand input { min-height: var(--touch-target); }
+.admin-accueil-recap { min-height: 1.4em; font-weight: 700; line-height: 1.4; }
+.admin-accueil-recap[data-probleme] { color: var(--color-action-text); }
+#ecran-accueil .admin-carte { display: flex; flex-direction: column; gap: 10px; }
+#ecran-accueil .admin-carte > .admin-barre { flex-wrap: wrap; gap: 8px; }

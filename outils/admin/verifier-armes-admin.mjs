@@ -54,7 +54,7 @@ console.log('\n# Ouverture');
 const { page, contexte, erreurs } = await nouvellePage();
 await connecter(page);
 const ordre = await page.$$eval('.admin-pages button', (bs) => bs.map((b) => b.id));
-verifier(ordre.at(-1) === 'ouvrir-armes', `« Pages du site » : bouton « Armes » en dernier (${ordre.join(', ')})`);
+verifier(ordre.indexOf('ouvrir-armes') === 3 && ordre.at(-1) === 'ouvrir-accueil', `« Pages du site » : bouton « Armes » après les trois premiers, « Accueil » (lot 5b) en dernier (${ordre.join(', ')})`);
 await ouvrirArmes(page);
 const n = await page.$$eval('#armes-liste li', (lis) => lis.length);
 verifier(n === initial.armes.length, `armes lues dans contenus/armes.json (${n})`);

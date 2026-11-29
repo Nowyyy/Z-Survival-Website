@@ -10,6 +10,8 @@
 // ni à contretemps. Les effets passent par les événements « zs:tir » et « zs:tour » sur document : l'aperçu de l'atelier
 // (scene/apercu.html, scène 3D en direct, site ouvert avec ?video=0) les envoie lui-même.
 // Mouvement réduit : pas de vidéo, donc aucun effet.
+// Lot 5b : instants des tirs et durée de la boucle de la version affichée (v1 ou v2 : table VERSIONS_ACCUEIL de js/accueil-boucle.js),
+// passés par js/site.js une fois la version choisie (js/accueil-version.js).
 // État pour les tests : window.__zsAccueil.etat().
 import { DUREE_BOUCLE, IMAGES_PAR_SECONDE, TEMPS_TIRS } from './accueil-boucle.js';
 import { mouvementReduit } from './i18n.js';
@@ -20,10 +22,13 @@ export const EVENEMENT_TOUR = 'zs:tour';
 const SAUT_MAX = 1; // s : un écart plus grand entre deux images suivies n'est pas une lecture continue
 const TOLERANCE = 0.5 / IMAGES_PAR_SECONDE; // une demi-image : l'image du tir compte même si son instant est arrondi
 
-const etat = { tours: 0, tirs: 0, sons: 0, suivi: null, journal: [] };
+const etat = { tours: 0, tirs: 0, sons: 0, suivi: null, instants: null, duree: null, journal: [] };
 
-// Suivi du temps de la vidéo : appelle EVENEMENT_TIR au passage de chaque instant de TEMPS_TIRS, EVENEMENT_TOUR au retour au début.
-export function suivreVideo(video, instants = TEMPS_TIRS) {
+// Suivi du temps de la vidéo : appelle EVENEMENT_TIR au passage de chaque instant des tirs, EVENEMENT_TOUR au retour au début.
+// instants, duree : ceux de la version affichée (par défaut, ceux de la v1).
+export function suivreVideo(video, instants = TEMPS_TIRS, duree = DUREE_BOUCLE) {
+  etat.instants = [...instants];
+  etat.duree = duree;
   let avant = null;
   let faits = instants.map(() => false); // tirs déjà passés dans ce tour
   const envoyer = (nom, t) => {
@@ -37,8 +42,8 @@ export function suivreVideo(video, instants = TEMPS_TIRS) {
     if (!Number.isFinite(t)) return;
     if (avant === null) { avant = t; faits = instants.map((_, i) => atteint(t, i)); return; }
     if (t === avant) return;
-    const tour = t < avant - DUREE_BOUCLE / 2; // retour au début de la boucle
-    const pas = tour ? t + DUREE_BOUCLE - avant : t - avant;
+    const tour = t < avant - duree / 2; // retour au début de la boucle
+    const pas = tour ? t + duree - avant : t - avant;
     const saut = pas < 0 || pas > SAUT_MAX;
     if (tour) {
       instants.forEach((_, i) => { if (!faits[i]) tirer(i, t, saut); }); // tir de l'ancien tour sauté par la boucle (lecture très saccadée)

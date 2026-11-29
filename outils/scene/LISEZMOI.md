@@ -51,8 +51,11 @@ node outils/scene/copier-jeu.mjs --verifier
 - Si le jeu ajoute un fichier dont la scène a besoin (une nouvelle carte, par exemple), l'ajouter à l'une de ces deux listes.
 
 ## Après une mise à jour
-1. Ouvrir `scene-v2/index.html` (et `scene-v2/apercu.html`) : aucune erreur, personnages, armes et décor en place.
+1. Ouvrir `scene-v2/index.html?cadrage=B&format=portrait` (et `format=paysage`) : aucune erreur, personnages, armes et décor en place.
 2. Si une pose ou une prise d'arme ne tombe plus juste (proportions des nouveaux skins), retoucher `scene-v2/js/poses.js`.
-3. Refaire les images de la planche : `node scene-v2/outils/planche.mjs`.
-4. Ajouter une ligne à l'historique en bas de `scene-v2/planche.html` (date, commit de `dev`, ce qui a changé).
-5. Vérifier : `node scene-v2/outils/verifier.mjs`.
+3. Ajouter une ligne à l'historique de `Docs/ref/scene-accueil-v2.md` (date, commit de `dev`, ce qui a changé).
+4. Vérifier : `node scene-v2/outils/verifier.mjs`.
+5. Facultatif : refabriquer les vidéos v2 (`node outils/video/fabriquer.mjs --scene=v2`, dans `img/accueil-v2/`), sans toucher au réglage
+   de la version affichée (`contenus/accueil.json`, menu « Accueil » de l'admin).
+
+(Lot 5b : la planche `scene-v2/planche.html` et l'aperçu `scene-v2/apercu.html` n'existent plus ; la v2 se regarde depuis l'admin.)

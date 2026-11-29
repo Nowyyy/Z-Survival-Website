@@ -1,16 +1,17 @@
-# Scène de l'accueil, version 2 (lot 5a) — en coulisses
+# Scène de l'accueil, version 2 (lot 5a ; vidéos et interrupteur : lot 5b)
 
 La **v2** de la scène de l'accueil suit le jeu au fur et à mesure de ses évolutions (armes refaites, puis skins des personnages,
-skins des zombies, carte). Elle vit dans **`scene-v2/`**, à côté de la v1 (`scene/`, `Docs/ref/scene-accueil.md`), sans la toucher :
-**l'accueil public garde la vidéo de la v1** (`img/accueil/`). La vidéo v2 sera fabriquée et mise en place dans un lot ultérieur,
-sur demande du propriétaire.
+skins des zombies, carte). Elle vit dans **`scene-v2/`**, à côté de la v1 (`scene/`, `Docs/ref/scene-accueil.md`), sans la toucher.
+**Lot 5b** : ses vidéos sont fabriquées et publiées dans **`img/accueil-v2/`**, mais l'accueil public garde la v1 (`img/accueil/`) tant que
+le propriétaire n'active pas la v2 depuis l'admin (**Pages du site → Accueil** : tout de suite ou à une date programmée, retour à la v1 à
+tout moment ; `Docs/ref/admin.md`, section 12). Le réglage est `contenus/accueil.json` (`Docs/ref/contenus.md`).
 
 ## Adresses (pages cachées : `noindex`, interdites dans `robots.txt`, reliées à rien sur le site)
-- Planche v1 / v2 : https://zsurvival-game.com/scene-v2/planche.html
-- La v2 sous l'accueil du site : https://zsurvival-game.com/scene-v2/apercu.html
-  (lot 6a : le site s'y ouvre aussi avec la nouvelle section Armes, `?apercu=armes`, et se fait défiler ; `#weapons` y va directement,
-  `?armes=0` montre la section actuelle ; `Docs/ref/armes.md`)
-- La scène seule : https://zsurvival-game.com/scene-v2/index.html (`?cadrage=B&format=paysage|portrait|plein`, `?t=` image fixe,
+- **Le nouvel accueil sous le vrai site** : depuis l'admin, **Pages du site → Accueil → Voir le nouvel accueil sur cet appareil** (aperçu
+  réservé à l'admin, 2 heures au plus, cet appareil seulement). Aucun paramètre d'adresse n'affiche la v2.
+- La planche v1 / v2 (`scene-v2/planche.html`) et l'aperçu en direct (`scene-v2/apercu.html`) sont **retirés au lot 5b** (choix du
+  propriétaire) ; l'historique de la planche est en bas de ce document.
+- La scène seule (atelier, rendue en direct) : https://zsurvival-game.com/scene-v2/index.html (`?cadrage=B&format=paysage|portrait|plein`, `?t=` image fixe,
   `?details=0`, `?p2=civil`, `?zombie=face`, `?isoler=p1|p2|zb`, comme la v1 ; en plus `?tireur=droitier` : première version, épaule droite
   et visée à gauche, et `?p1vise=x,y,z` : point visé par le personnage 1)
 
@@ -87,16 +88,31 @@ personnage 1, tenues, visages, barbe, gilets.
 1. `node outils/scene/copier-jeu.mjs` (mode d'emploi : `outils/scene/LISEZMOI.md`) : clone `dev` dans un dossier temporaire hors du dépôt,
    recopie les fichiers tels quels dans `scene-v2/jeu/`, écrit `scene-v2/jeu/ORIGINE.json` et affiche les fichiers **ajoutés**, **modifiés** et
    **disparus**. `--essai` montre les changements sans rien écrire ; `--verifier` contrôle qu'aucun fichier copié n'a été retouché.
-2. Ouvrir `scene-v2/index.html` et `scene-v2/apercu.html` ; retoucher les poses si les nouvelles proportions l'imposent (`scene-v2/js/poses.js`).
-3. Refaire les images de la planche : `node scene-v2/outils/planche.mjs`.
-4. Ajouter une ligne à l'historique en bas de `scene-v2/planche.html`.
-5. Vérifier : `node scene-v2/outils/verifier.mjs` (pages sans erreur, boucle, tir, accueil public inchangé).
+2. Ouvrir `scene-v2/index.html?cadrage=B&format=portrait` (et `format=paysage`) ; retoucher les poses si les nouvelles proportions
+   l'imposent (`scene-v2/js/poses.js`).
+3. Ajouter une ligne à l'**historique** en bas de ce document.
+4. Vérifier : `node scene-v2/outils/verifier.mjs` (scène sans erreur, boucle, tir, accueil public inchangé).
+5. **Facultatif : refabriquer les vidéos v2** : `node outils/video/fabriquer.mjs --scene=v2` (environ 10 minutes) réécrit les deux vidéos,
+   leurs affiches et `fabrication.json` dans `img/accueil-v2/`, **sans toucher au réglage actif** (`contenus/accueil.json`) : si la v2 est
+   déjà affichée, les visiteurs voient la nouvelle vidéo à la publication ; sinon rien ne change pour eux. Puis
+   `node outils/video/verifier-accueil.mjs` et, si un instant de tir a bougé, mettre à jour l'entrée v2 de `VERSIONS_ACCUEIL`.
 
-## Vidéo (plus tard, sur demande)
-- `node outils/video/fabriquer.mjs --scene=v2` fabrique les deux vidéos et leurs affiches de la v2 dans `outils/video/sortie-v2/` (non suivi
-  par git), avec les mêmes réglages que la v1 (`outils/video/LISEZMOI.md`). Sans option, le script fabrique toujours la v1, à l'identique.
-- Mise en place (lot ultérieur) : copier ces fichiers dans `img/accueil/`, relancer `outils/video/verifier-accueil.mjs`. Les instants de
-  tir étant les mêmes (`TEMPS_TIRS`), le site n'a rien d'autre à changer. L'affiche (`TEMPS_AFFICHE` = 1,9 s) convient aussi à la v2.
+### Petit prompt de mise à jour (à donner à l'agent)
+> Mets à jour la scène v2 de l'accueil avec la branche `dev` du jeu : `node outils/scene/copier-jeu.mjs`, adapte `scene-v2/` si besoin
+> (poses, liste des fichiers copiés), ajoute une ligne à l'historique de `Docs/ref/scene-accueil-v2.md`, vérifie avec
+> `node scene-v2/outils/verifier.mjs`. [Facultatif : refabrique aussi les vidéos v2 (`node outils/video/fabriquer.mjs --scene=v2`, dans
+> `img/accueil-v2/`), sans toucher à `contenus/accueil.json`.] Ne touche ni à `scene/` ni à `img/accueil/`. Branche, PR, fusion : règles
+> de `CLAUDE.md`.
+
+## Vidéos v2 (lot 5b) — `img/accueil-v2/`
+- `node outils/video/fabriquer.mjs --scene=v2` : mêmes réglages que la v1 (`outils/video/LISEZMOI.md` : 1920 × 1080 et 1080 × 1920, 240
+  images à 30 im/s, boucle parfaite, H.264 High 4.0, deux passes à 2,6 Mbit/s, sans son, faststart ; affiche WebP à 1,9 s). Sortie dans
+  `img/accueil-v2/`, avec `fabrication.json` (empreintes SHA-256, réglages, **commit de la copie du jeu** `scene-v2/jeu/ORIGINE.json`).
+  Sans option, le script fabrique toujours la v1, à l'identique, dans `img/accueil/`.
+- **Instants des tirs de la v2** : personnage 2 (Colt) à **2,6 s**, personnage 1 (Kar98k) à **5,2 s**, boucle de **8 s**, affiche à **1,9 s** :
+  entrée `v2` de la table `VERSIONS_ACCUEIL` (`js/accueil-boucle.js`), lue par la scène v2 (`scene-v2/js/boucle.js`, `scene-v2/js/tir.js`),
+  par la fabrication et par le site (flash du cadre et coup de feu de la version affichée).
+- Le site ne télécharge ces fichiers que si la v2 est affichée (réglage public ou aperçu de l'admin) ; mouvement réduit : affiche seule.
 
 ## Tenues d'époque (copie `dev` @ `2f7716a`, lot 9g du jeu)
 - Construites par le code du jeu copié (`slotsWithEpoch` de `js/core/persos-variants.js`, niveau complet) à partir des recettes
@@ -162,3 +178,38 @@ personnage 1, tenues, visages, barbe, gilets.
 - **Carte** : la scène est posée dans la cour du bâtiment (`stage` dans `scene-v2/js/scene.js`), décor dégagé devant les caméras ;
   hélicoptère agrandi et déplacé (`scene-v2/js/helico.js`). Une nouvelle carte demandera sans doute de reposer la scène, d'ajouter ses fichiers
   à la liste de `outils/scene/copier-jeu.mjs` (`DONNEES`) et de revoir les cadrages.
+
+## Historique de la v2
+Une entrée par mise à jour de la copie du jeu (`node outils/scene/copier-jeu.mjs`) ou de la scène, la plus récente en haut. Détail des fichiers :
+`scene-v2/jeu/ORIGINE.json`. (Repris de la planche `scene-v2/planche.html`, retirée au lot 5b.)
+
+- **29/11/2026** · `dev` @ `2f7716a` (copie inchangée) · lot 5b : vidéos v2 fabriquées dans `img/accueil-v2/` ; interrupteur dans l'admin
+  (menu « Accueil ») ; planche et aperçu retirés.
+- **20/11/2026** · `dev` @ `2f7716a` (copie inchangée) · décor d'époque :
+  - décor extérieur de 1942 du jeu : jeeps, camion, barbelés, hérissons, poteaux télégraphiques, trous d'obus ;
+  - avion P-51 écrasé et en flammes à la place de l'hélicoptère (agrandi, nez planté dans le sol, queue relevée) ;
+  - avion enfoncé dans la terre ; son aile arrachée plantée dans le sol à gauche de l'image ;
+  - décor animé : tôle qui bat au vent sur l'aile, faisceau de projecteur dans le ciel, braises du feu, parachute qui ondule ;
+  - tôle accrochée au bord de l'aile (elle la traversait), jamais dans le sol ; parachute retiré.
+- **20/11/2026** · `dev` @ `2f7716a` (« Merge pull request #179 from Nowyyy/lot-9h ») · nouvelles tenues :
+  - copie du jeu refaite : 4 fichiers ajoutés (recettes des tenues d'époque, décor d'époque), 8 modifiés (personnages, décor) ;
+  - tenues d'époque du jeu : Survivant (fantassin américain de 1942) pour le personnage 1, parachutiste radio pour le personnage 2, zombie
+    soldat casqué ; casques un peu remontés pour qu'on voie les yeux de près ;
+  - corps moins « sac » : veste à la coupe nette, trame du tissu adoucie, pantalon et veste mieux contrastés ;
+  - torse qui se traversait corrigé : veste d'un seul bloc jusqu'au ceinturon.
+- **20/11/2026** · `dev` @ `622df2c` (copie inchangée) · retours du propriétaire :
+  - téléphone : un espace sépare les deux personnages ; le personnage 1 reste dans la bordure du site, ce sont le zombie et le personnage 2
+    qui passent un peu à droite ;
+  - la douille du Colt part vers le bord droit de l'image ;
+  - le personnage 1 tourne la tête seulement après avoir réarmé ;
+  - Colt : la glissière recule au tir (la douille sort) puis revient en avant.
+- **19/11/2026** · `dev` @ `622df2c` (copie inchangée) · retours du propriétaire :
+  - personnage 1 **gaucher** : il vise à droite de l'écran (comme la v1), visage visible, œil droit fermé au tir ; la main droite manœuvre
+    le verrou ;
+  - douilles des deux armes : elles volent jusqu'à sortir de l'image ; celle du Colt est maintenant visible.
+- **19/11/2026** · `dev` @ `622df2c` (« Merge branch 'lot-9e' into dev ») · première copie :
+  - armes refaites du jeu (lots 9c et 9e du jeu) : le **Kar98k** (personnage 1, verrou animé) et le **Colt M1911** (personnage 2) remplacent
+    l'ancien pistolet ;
+  - par rapport à la copie de la v1 (`dev` @ `3c25e3a`) : 11 fichiers ajoutés (armes, corps long), 16 modifiés (personnages, squelettes,
+    hélicoptère, carte, fenêtres, textures, couleurs) ;
+  - « corps long » du jeu (épaules plus étroites, bras plus longs) pas encore pris : la scène garde ses propres proportions.
