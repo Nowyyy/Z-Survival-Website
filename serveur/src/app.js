@@ -17,6 +17,11 @@ import { ecrireBandeau, lireBandeau, validerBandeau } from './bandeau.js';
 import { ecrirePartage, lirePartage, validerPartage } from './partage.js';
 import { ecrireArmes, lireArmes, validerArmes } from './armes.js';
 import { ecrireAccueil, lireAccueil, validerAccueil, versionsAccueil } from './accueil.js';
+import { creerVerificateurOidc, ErreurOidc } from './oidc.js';
+import {
+  AVANCE_ENVOI_MS, AVANCE_MIN_MS, ErreurJeu, actualiser, annuler, creerDemande, echeance, enregistrerBrouillon, envoyerSiDue, heures, lirePr,
+  lirePublication, lireTout, noter, validerBrouillon, validerEssai, validerPlanification, validerPr, versAdmin,
+} from './publication-jeu.js';
 import { ErreurValidation, LANGUES, PAGES, entierPositif, slugValide, validerArticle, validerConnexion, validerPage } from './validation.js';
 import {
   ErreurImage, TAILLE_MAX_IMAGE, COTE_MAX, cheminImage, enregistrerSurGithub, listerSurGithub, nomDansDossier, nomImageValide, preparerImage,
@@ -91,8 +96,13 @@ const limiteCorps = (maxSize) =>
  * @param {() => number} [options.maintenant]  horloge en millisecondes (remplaçable dans les tests)
  * @param {typeof fetch} [options.fetchGithub]  appels à l'API GitHub (remplaçable dans les tests : API simulée)
  * @param {typeof fetch} [options.fetchAnnonce] appels au webhook Discord et au site (lot 3c ; remplaçable dans les tests)
+ * @param {typeof fetch} [options.fetchJeu]     appels à l'API GitHub du dépôt du jeu (lot publication-jeu ; remplaçable dans les tests)
+ * @param {Function} [options.verifierOidc]     vérification du jeton OIDC de la tâche planifiée (oidc.js ; clés simulées dans les tests)
  */
-export function creerApp({ config, db, journal, maintenant = () => Date.now(), fetchGithub = (...a) => fetch(...a), fetchAnnonce = (...a) => fetch(...a) }) {
+export function creerApp({
+  config, db, journal, maintenant = () => Date.now(), fetchGithub = (...a) => fetch(...a), fetchAnnonce = (...a) => fetch(...a),
+  fetchJeu = (...a) => fetch(...a), verifierOidc = creerVerificateurOidc({ maintenant, adresseCles: config.clesTache }),
+}) {
   const app = new Hono();
 
   // --- Migrations : appliquées au démarrage (preparer), réessayées à la requête suivante en cas d'échec. ---
@@ -646,11 +656,136 @@ export function creerApp({ config, db, journal, maintenant = () => Date.now(), f
     return c.json(reponse);
   });
 
+  // --- Publication du jeu planifiée (lot publication-jeu, Docs/ref/publication-jeu.md) : demandes dans la base du site, envoi au mécanisme
+  // « Publication » du dépôt du jeu par l'API GitHub (jeton GITHUB_JETON_JEU, jamais renvoyé ni journalisé). Sans jeton : la rubrique
+  // affiche « jeton absent » (configure: false), rien n'est envoyé. Envoi à H − 30 min par la tâche Cloud Scheduler (route /api/tache/…).
+  const accesJeu = { config, fetchJeu };
+  const jeuConfigure = () => {
+    if (!config.jetonGithubJeu) {
+      throw new ErreurHttp(503, 'Jeton absent : le jeton GitHub du jeu n\'est pas encore rangé (Docs/ref/publication-jeu.md, « Jeton du jeu »).');
+    }
+  };
+  // Publications programmées du site que l'admin sait faire, pour caler la sortie du jeu sur la même minute. Aujourd'hui : la bascule de
+  // l'accueil (contenus/accueil.json, lot 5b). Une nouvelle programmation du site s'ajoute ici (source, libellé, heure).
+  async function publicationsSite(instant) {
+    if (!config.jetonGithubImages) return { lisible: false, publications: [] };
+    try {
+      const a = await lireAccueil({ config, fetchGithub, maintenant: instant });
+      const publications = a.bascule ? [{ source: 'accueil', libelle: `Accueil du site : passage à la version ${a.bascule.version}`, le: a.bascule.le }] : [];
+      return { lisible: true, publications };
+    } catch (err) {
+      journal.avertissement('Publication du jeu : programmations du site illisibles', { erreur: resumerErreur(err) });
+      return { lisible: false, publications: [] };
+    }
+  }
+  async function etatJeu({ suivre }) {
+    const instant = maintenant();
+    if (suivre && config.jetonGithubJeu) {
+      const t0 = await lireTout(db);
+      for (const p of [t0.active, ...t0.essais]) {
+        if (p && ['envoye', 'en_cours'].includes(p.statut)) await actualiser(accesJeu, db, journal, p, instant);
+      }
+    }
+    const t = await lireTout(db);
+    const site = await publicationsSite(instant);
+    const active = await versAdmin(db, t.active);
+    if (active?.liaison) {
+      const actuelle = site.publications.find((s) => s.source === active.liaison.source) ?? null;
+      active.liaison.actuelle = actuelle?.le ?? null;
+      active.liaison.alignee = site.lisible ? Boolean(actuelle) && Date.parse(actuelle.le) === Date.parse(active.heure) : null;
+    }
+    return {
+      configure: Boolean(config.jetonGithubJeu),
+      depot: config.depotJeu,
+      maintenant: heures(instant),
+      active,
+      brouillon: await versAdmin(db, t.brouillon),
+      essais: await Promise.all(t.essais.map((p) => versAdmin(db, p))),
+      historique: await Promise.all(t.historique.map((p) => versAdmin(db, p))),
+      site: site.publications,
+      site_lisible: site.lisible,
+      regles: { avance_min_minutes: AVANCE_MIN_MS / 60000, envoi_avant_minutes: AVANCE_ENVOI_MS / 60000 },
+    };
+  }
+  const idPublication = (c) => {
+    const id = entierPositif(c.req.param('id'), { defaut: null, max: 1_000_000_000 });
+    if (!id) throw new ErreurHttp(404, 'Demande introuvable.');
+    return id;
+  };
+
+  app.get('/api/admin/jeu', async (c) => c.json(await etatJeu({ suivre: true })));
+
+  app.get('/api/admin/jeu/pr/:numero', async (c) => {
+    jeuConfigure();
+    let numero;
+    try { numero = validerPr(c.req.param('numero')); } catch { throw new ErreurHttp(400, 'Numéro de Pull Request attendu (entier positif).'); }
+    return c.json({ pr: await lirePr(accesJeu, numero) });
+  });
+
+  app.put('/api/admin/jeu/brouillon', limiteCorps(4 * 1024), async (c) => {
+    await enregistrerBrouillon(db, validerBrouillon(await lireJson(c)), maintenant());
+    return c.json(await etatJeu({ suivre: false }));
+  });
+  app.delete('/api/admin/jeu/brouillon', async (c) => {
+    await db.execute("DELETE FROM publications_jeu WHERE statut = 'brouillon'");
+    return c.json(await etatJeu({ suivre: false }));
+  });
+
+  app.post('/api/admin/jeu/essai', limiteCorps(4 * 1024), async (c) => {
+    jeuConfigure();
+    const instant = maintenant();
+    const e = validerEssai(await lireJson(c), instant);
+    const id = await creerDemande(db, { essai: true, version: e.version, pr: e.pr, sha: e.sha, ms: e.ms }, instant);
+    await noter(db, id, instant, 'essai', e.heureSaisie ? 'Essai à blanc avec l\'heure prévue.' : 'Essai à blanc avec maintenant + 30 minutes.');
+    await envoyerSiDue(accesJeu, db, journal, await lirePublication(db, id), instant);
+    return c.json({ publication: await versAdmin(db, await lirePublication(db, id)), ...(await etatJeu({ suivre: false })) });
+  });
+
+  app.post('/api/admin/jeu/planifier', limiteCorps(4 * 1024), async (c) => {
+    jeuConfigure();
+    const instant = maintenant();
+    const p = validerPlanification(await lireJson(c), instant);
+    let liaison = null;
+    if (p.liaison) {
+      const site = await publicationsSite(instant);
+      const pub = site.publications.find((s) => s.source === p.liaison);
+      if (!pub) throw new ErreurHttp(409, 'Aucune publication programmée du site à lier (relisez la rubrique Accueil).');
+      if (Date.parse(pub.le) !== p.ms) throw new ErreurHttp(409, 'L\'heure ne correspond plus à la publication programmée du site : reprenez son heure.');
+      liaison = { source: pub.source, libelle: pub.libelle, le: pub.le };
+    }
+    const id = await creerDemande(db, { essai: false, version: p.version, pr: p.pr, sha: p.sha, ms: p.ms, liaison }, instant);
+    await noter(db, id, instant, 'planifie', liaison ? `Planifiée, liée à : ${liaison.libelle}.` : 'Planifiée.');
+    await db.execute("DELETE FROM publications_jeu WHERE statut = 'brouillon'");
+    journal.info('Publication du jeu : planifiée', { publication: id, version: p.version, pr: p.pr, liee: Boolean(liaison) });
+    return c.json({ publication: await versAdmin(db, await lirePublication(db, id)), ...(await etatJeu({ suivre: false })) }, 201);
+  });
+
+  app.post('/api/admin/jeu/:id/annuler', async (c) => {
+    const pub = await lirePublication(db, idPublication(c));
+    if (!pub) throw new ErreurHttp(404, 'Demande introuvable.');
+    const apres = await annuler(accesJeu, db, journal, pub, maintenant());
+    return c.json({ publication: await versAdmin(db, apres), ...(await etatJeu({ suivre: false })) });
+  });
+
+  // Tâche Cloud Scheduler « publication-jeu » (chaque minute) : jeton OIDC de Google obligatoire (compte de service de la tâche,
+  // audience = adresse du service), vérifié ici ; jamais une adresse ouverte. Envoie ce qui est dû, une fois, et suit les demandes envoyées.
+  app.post('/api/tache/publication-jeu', async (c) => {
+    const m = /^Bearer (\S{1,4096})$/.exec(c.req.header('Authorization') ?? '');
+    try {
+      await verifierOidc(m?.[1], { audience: config.audienceTache, email: config.compteTache });
+    } catch (err) {
+      journal.avertissement('Tâche publication-jeu : appel refusé', { raison: err instanceof ErreurOidc ? err.message : 'vérification impossible' });
+      return c.json({ erreur: 'Appel refusé.' }, 401, { 'WWW-Authenticate': 'Bearer' });
+    }
+    if (!config.jetonGithubJeu) return c.json({ configure: false, envoyees: 0, suivies: 0 });
+    return c.json({ configure: true, ...(await echeance(accesJeu, db, journal, maintenant())) });
+  });
+
   app.notFound((c) => c.json({ erreur: 'Introuvable.' }, 404));
 
   app.onError((err, c) => {
     if (err instanceof ErreurValidation) return c.json({ erreur: err.message }, 400);
-    if (err instanceof ErreurHttp || err instanceof ErreurImage) return c.json({ erreur: err.message }, err.statut);
+    if (err instanceof ErreurHttp || err instanceof ErreurImage || err instanceof ErreurJeu) return c.json({ erreur: err.message }, err.statut);
     journal.erreur('Erreur interne', { chemin: c.req.path.slice(0, 200), erreur: resumerErreur(err) });
     return c.json({ erreur: 'Erreur interne du serveur.' }, 500);
   });

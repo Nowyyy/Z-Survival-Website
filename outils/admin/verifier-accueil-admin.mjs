@@ -74,8 +74,8 @@ console.log('\n# Ouverture et lecture');
 const { page, contexte, erreurs, dialogues } = await nouvellePage();
 await connecter(page);
 const ordre = await page.$$eval('#menu [data-menu]', (bs) => bs.map((b) => b.dataset.menu));
-verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'bandeau', 'armes', 'page', 'partage']),
-  `menu : Articles, Accueil, Bandeau, Armes, À propos, Partage (${ordre.join(", ")})`);
+verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'jeu', 'bandeau', 'armes', 'page', 'partage']),
+  `menu : Articles, Accueil, Jeu, Bandeau, Armes, À propos, Partage (${ordre.join(", ")})`);
 await ouvrirAccueil(page);
 const fiche = (v) => `.admin-accueil-fiche[data-version="${v}"]`;
 const etatFiches = async () => page.$$eval('.admin-accueil-fiche', (fs) => fs.map((f) => ({

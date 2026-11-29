@@ -1,6 +1,6 @@
 // Menu des catégories toujours accessible (demandes du propriétaire : bouton de retour collé en haut, puis menu des catégories qui le
 // remplace) : node outils/admin/verifier-retour.mjs
-// Banc local (outils/admin/banc.mjs). Sur chaque écran (article, Accueil, Bandeau, Armes, À propos, Partage), à 320, 375 et 1440 px, une
+// Banc local (outils/admin/banc.mjs). Sur chaque écran (article, Accueil, Jeu, Bandeau, Armes, À propos, Partage), à 320, 375 et 1440 px, une
 // fois la page défilée jusqu'en bas :
 // - téléphone : la rangée du menu reste collée juste sous la barre « Administration », l'entrée de l'écran affiché y est marquée et visible ;
 // - ordinateur : la colonne du menu reste fixe à gauche, sous la barre « Administration » ;
@@ -22,6 +22,7 @@ const verifier = (ok, texte) => {
 const ECRANS = [
   { nom: 'article', ouvrir: '#nouvel-article', ecran: '#ecran-editeur', entree: 'liste' },
   { nom: 'Accueil', ouvrir: 'accueil', ecran: '#ecran-accueil', entree: 'accueil' },
+  { nom: 'Jeu', ouvrir: 'jeu', ecran: '#ecran-jeu', entree: 'jeu' },
   { nom: 'Bandeau', ouvrir: 'bandeau', ecran: '#ecran-bandeau', entree: 'bandeau' },
   { nom: 'Armes', ouvrir: 'armes', ecran: '#ecran-armes', entree: 'armes' },
   { nom: 'À propos', ouvrir: 'page', ecran: '#ecran-page', entree: 'page' },

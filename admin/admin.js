@@ -19,7 +19,7 @@ const TYPES_IMAGE = ['image/jpeg', 'image/png', 'image/webp'];
 const MOTIF_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const $ = (id) => document.getElementById(id);
-const ecrans = { connexion: $('ecran-connexion'), liste: $('ecran-liste'), editeur: $('ecran-editeur'), page: $('ecran-page'), bandeau: $('ecran-bandeau'), partage: $('ecran-partage'), armes: $('ecran-armes'), accueil: $('ecran-accueil') };
+const ecrans = { connexion: $('ecran-connexion'), liste: $('ecran-liste'), editeur: $('ecran-editeur'), page: $('ecran-page'), bandeau: $('ecran-bandeau'), partage: $('ecran-partage'), armes: $('ecran-armes'), accueil: $('ecran-accueil'), jeu: $('ecran-jeu') };
 
 // ---------- Messages ----------
 
@@ -86,6 +86,7 @@ function deconnecter(raison) {
   else if (partageModifie()) travailGarde = { partage: lireFormulairePartage() };
   else if (armesModifiees()) travailGarde = { armes: structuredClone(armesEtat.armes) };
   else if (accueilModifie()) travailGarde = { accueil: lireProgrammation() };
+  else if (jeuModifie()) travailGarde = { jeu: lireFormulaireJeu() };
   effacerSession();
   fermerApercu();
   montrerEcran('connexion');
@@ -176,7 +177,7 @@ function montrerEcran(nom) {
 
 // ---------- Menu des catégories (seule navigation : colonne à gauche sur ordinateur, rangée en haut sur téléphone ; admin/admin.css) ----------
 // Une entrée par catégorie, l'écran affiché est marqué (aria-current). L'éditeur d'article relève de « Articles ».
-const ENTREE_MENU = { liste: 'liste', editeur: 'liste', page: 'page', bandeau: 'bandeau', partage: 'partage', armes: 'armes', accueil: 'accueil' };
+const ENTREE_MENU = { liste: 'liste', editeur: 'liste', page: 'page', bandeau: 'bandeau', partage: 'partage', armes: 'armes', accueil: 'accueil', jeu: 'jeu' };
 function majMenu(nom) {
   $('menu').hidden = nom === 'connexion';
   document.body.classList.toggle('avec-menu', nom !== 'connexion');
@@ -194,7 +195,7 @@ function majMenu(nom) {
 const ecranAffiche = () => Object.keys(ecrans).find((cle) => !ecrans[cle].hidden);
 /** Quitter l'écran affiché : confirmation s'il reste des changements non enregistrés, puis ils sont oubliés. */
 function quitterEcranAffiche() {
-  if ((estModifie() || pageModifiee() || bandeauModifie() || partageModifie() || armesModifiees() || accueilModifie())
+  if ((estModifie() || pageModifiee() || bandeauModifie() || partageModifie() || armesModifiees() || accueilModifie() || jeuModifie())
     && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return false;
   definirReference();
   referencePage = JSON.stringify(lireFormulairePage());
@@ -202,6 +203,7 @@ function quitterEcranAffiche() {
   referencePartage = JSON.stringify(lireFormulairePartage());
   referenceArmes = JSON.stringify(armesEtat.armes);
   referenceAccueil = JSON.stringify(lireProgrammation());
+  referenceJeu = JSON.stringify(lireFormulaireJeu());
   document.querySelectorAll('.admin video').forEach((v) => v.pause());
   fermerApercu();
   return true;
@@ -212,7 +214,7 @@ $('menu').addEventListener('click', (e) => {
   const affiche = ecranAffiche();
   if (ENTREE_MENU[affiche] === b.dataset.menu && affiche !== 'editeur') return; // déjà sur cet écran
   if (!quitterEcranAffiche()) return;
-  const ouvrir = { liste: afficherListe, page: ouvrirPage, bandeau: ouvrirBandeau, partage: ouvrirPartage, armes: ouvrirArmes, accueil: ouvrirAccueil }[b.dataset.menu];
+  const ouvrir = { liste: afficherListe, page: ouvrirPage, bandeau: ouvrirBandeau, partage: ouvrirPartage, armes: ouvrirArmes, accueil: ouvrirAccueil, jeu: ouvrirJeu }[b.dataset.menu];
   Promise.resolve().then(() => ouvrir()).catch(() => {}); // erreur déjà annoncée par l'écran
 });
 
@@ -264,6 +266,7 @@ async function entrer() {
       else if (garde.partage) await ouvrirPartage({ garde: garde.partage });
       else if (garde.armes) await ouvrirArmes({ garde: garde.armes });
       else if (garde.accueil) await ouvrirAccueil({ garde: garde.accueil });
+      else if (garde.jeu) await ouvrirJeu({ garde: garde.jeu });
       else await ouvrirEditeur(garde.id, { formulaire: garde.formulaire });
       annoncer('Votre texte non enregistré a été rouvert. Pensez à l’enregistrer.', { duree: 8000 });
       return;
@@ -275,7 +278,7 @@ async function entrer() {
 }
 
 $('deconnexion').addEventListener('click', () => {
-  if ((estModifie() || pageModifiee() || bandeauModifie() || partageModifie() || armesModifiees() || accueilModifie()) && !window.confirm('Des modifications ne sont pas enregistrées. Se déconnecter quand même ?')) return;
+  if ((estModifie() || pageModifiee() || bandeauModifie() || partageModifie() || armesModifiees() || accueilModifie() || jeuModifie()) && !window.confirm('Des modifications ne sont pas enregistrées. Se déconnecter quand même ?')) return;
   travailGarde = null;
   definirReference();
   referencePage = JSON.stringify(lireFormulairePage());
@@ -283,6 +286,7 @@ $('deconnexion').addEventListener('click', () => {
   referencePartage = JSON.stringify(lireFormulairePartage());
   referenceArmes = JSON.stringify(armesEtat.armes);
   referenceAccueil = JSON.stringify(lireProgrammation());
+  referenceJeu = JSON.stringify(lireFormulaireJeu());
   deconnecter('Vous êtes déconnecté.');
 });
 
@@ -1958,6 +1962,7 @@ async function ouvrirAccueil({ garde = null } = {}) {
   erreurDans('erreur-accueil', null);
   montrerEcran('accueil');
   rendreAccueil();
+  lireJeuPourAccueil();
 }
 
 /** Enregistre un réglage (corps sans sha) ; message annoncé en cas de réussite. */
@@ -2039,6 +2044,398 @@ $('accueil-annuler-programmation').addEventListener('click', (e) => {
   if (!window.confirm(`Annuler la programmation ? « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » restera montrée au public.`)) return;
   enregistrerAccueil({ versionActive: accueilEtat?.versionActive ?? 'v1', bascule: null },
     `Programmation annulée : « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » reste montrée au public.`, e.currentTarget);
+});
+
+// ---------- Publication du jeu (lot publication-jeu, Docs/ref/publication-jeu.md) ----------
+// Une sortie du jeu planifiée à la fois (version, Pull Request, hash, heure de Paris), envoyée par le serveur au mécanisme « Publication »
+// du dépôt du jeu 30 minutes avant l'heure ; essai à blanc envoyé tout de suite ; état relu dans GitHub par le serveur (GET /api/admin/jeu),
+// rafraîchi ici tant qu'une demande est en route. Liaison : une publication programmée du site (aujourd'hui la bascule de l'accueil) donne
+// son heure à la sortie du jeu, ou l'inverse (bouton de la rubrique Accueil). Aucun secret ici : le jeton du jeu reste sur le serveur.
+
+const AVANCE_MIN_JEU_MS = 40 * 60 * 1000;
+const ENVOI_AVANT_MS = 30 * 60 * 1000;
+const ACTIFS_JEU = ['planifie', 'envoye', 'en_cours'];
+let jeuEtat = null;
+let minuteurJeu = 0;
+let referenceJeu = JSON.stringify({ version: '', pr: '', sha: '', date: '', heure: '', liaison: '' });
+let jeuPourAccueil = null; // sortie planifiée du jeu, vue depuis la rubrique Accueil
+
+const LIBELLES_JEU = { brouillon: 'Brouillon', planifie: 'Planifié', envoye: 'Envoyé', en_cours: 'En cours', publie: 'Publié', echoue: 'Échoué', annule: 'Annulé' };
+function libelleJeu(p) {
+  if (p.essai && p.statut === 'publie') return 'Essai réussi';
+  if (p.essai && p.statut === 'echoue') return 'Essai échoué';
+  if (p.annulation_demandee && ACTIFS_JEU.includes(p.statut)) return 'Annulation demandée';
+  return LIBELLES_JEU[p.statut] ?? p.statut;
+}
+const heureParis = (ms) => new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU_ACCUEIL, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+const heureUtc = (ms) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+const enUtc = (ms) => `le ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(ms)} à ${heureUtc(ms)} UTC`;
+const lienGithub = (u) => (typeof u === 'string' && u.startsWith('https://github.com/') ? u : null);
+
+function lireFormulaireJeu() {
+  return {
+    version: $('jeu-version').value.trim(), pr: $('jeu-pr').value.trim(), sha: $('jeu-sha').value.trim().toLowerCase(),
+    date: $('jeu-date').value, heure: $('jeu-heure').value, liaison: $('jeu-liaison').value,
+  };
+}
+function jeuModifie() { return !ecrans.jeu.hidden && JSON.stringify(lireFormulaireJeu()) !== referenceJeu; }
+function remplirFormulaireJeu(f) {
+  $('jeu-version').value = f.version ?? '';
+  $('jeu-pr').value = f.pr ? String(f.pr) : '';
+  $('jeu-sha').value = f.sha ?? '';
+  if (f.heure && f.heure.length > 5) { // heure ISO du serveur (brouillon)
+    const iso = isoParis(Date.parse(f.heure));
+    $('jeu-date').value = iso.slice(0, 10);
+    $('jeu-heure').value = iso.slice(11, 16);
+  } else {
+    $('jeu-date').value = f.date ?? '';
+    $('jeu-heure').value = f.heure ?? '';
+  }
+  const liaison = f.liaison ?? f.liaison_source ?? '';
+  if ([...$('jeu-liaison').options].some((o) => o.value === liaison)) $('jeu-liaison').value = liaison;
+}
+
+function ligne(parent, etiquette, valeur) {
+  const p = document.createElement('p');
+  p.className = 'admin-jeu-detail';
+  const e = document.createElement('span');
+  e.className = 'admin-etiquette';
+  e.textContent = etiquette;
+  const v = document.createElement('span');
+  v.textContent = valeur;
+  p.append(e, v);
+  parent.append(p);
+  return v;
+}
+/** Contenu d'une demande (sortie planifiée, essai, ancienne sortie), construit en DOM (textContent seulement). */
+function construireDemande(p, { complet = false } = {}) {
+  const bloc = document.createElement('div');
+  bloc.className = 'admin-jeu-demande';
+  bloc.dataset.statut = p.statut;
+  const tete = document.createElement('p');
+  tete.className = 'admin-jeu-tete';
+  const statut = document.createElement('span');
+  statut.className = 'admin-statut';
+  statut.dataset.statut = p.statut === 'publie' ? 'publie' : p.statut === 'echoue' ? 'echoue' : 'jeu';
+  statut.textContent = libelleJeu(p);
+  const titre = document.createElement('strong');
+  titre.textContent = `${p.version ?? '—'} · Pull Request n° ${p.pr ?? '—'}`;
+  tete.append(statut, ' ', titre);
+  bloc.append(tete);
+  const ms = Date.parse(p.heure_utc);
+  if (Number.isFinite(ms)) ligne(bloc, p.essai ? 'Heure envoyée' : 'Sortie', `${quandParis(ms)}, soit ${enUtc(ms)}`).classList.add('admin-jeu-heure');
+  if (complet && p.envoi_prevu && p.statut === 'planifie') {
+    const e = Date.parse(p.envoi_prevu.utc);
+    ligne(bloc, 'Envoi au jeu', `${quandParis(e)}, soit ${heureUtc(e)} UTC (30 minutes avant)`);
+  }
+  if (complet) ligne(bloc, 'Hash', p.sha ?? '—').classList.add('admin-jeu-hash');
+  if (p.liaison) {
+    let texte = p.liaison.libelle ?? p.liaison.source;
+    if (p.liaison.alignee === true) texte += ' — même minute ✔';
+    else if (p.liaison.alignee === false) {
+      const a = Date.parse(p.liaison.actuelle);
+      texte += Number.isFinite(a) ? ` — attention : elle est maintenant programmée ${quandParis(a)}` : ' — attention : elle n’est plus programmée';
+    }
+    const v = ligne(bloc, 'Liée à', texte);
+    v.classList.add('admin-jeu-liaison');
+    if (p.liaison.alignee === false) v.classList.add('admin-jeu-probleme');
+  }
+  if (p.envoi_incertain && p.statut === 'planifie') ligne(bloc, 'Envoi', 'Réponse incertaine de GitHub : nouvelle tentative dans 2 minutes, après recherche de l’exécution.');
+  if (p.etape) ligne(bloc, p.statut === 'echoue' ? 'Étape en échec' : 'Étape', p.etape);
+  if (p.raison) ligne(bloc, 'Raison', p.raison).classList.add('admin-jeu-probleme');
+  const lien = lienGithub(p.run_url);
+  if (lien) {
+    const a = document.createElement('a');
+    a.href = lien;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.className = 'admin-jeu-lien';
+    a.textContent = 'Voir l’exécution dans GitHub ↗';
+    bloc.append(a);
+  }
+  if (p.compte_rendu) {
+    const cr = document.createElement('pre');
+    cr.className = 'admin-jeu-compte-rendu';
+    cr.textContent = p.compte_rendu;
+    bloc.append(cr);
+  }
+  if (complet && Array.isArray(p.evenements) && p.evenements.length) {
+    const ol = document.createElement('ol');
+    ol.className = 'admin-jeu-evenements';
+    for (const e of p.evenements.slice(0, 8)) {
+      const li = document.createElement('li');
+      li.textContent = `${dateCourte(e.le)} — ${e.detail ?? e.type}`;
+      ol.append(li);
+    }
+    bloc.append(ol);
+  }
+  return bloc;
+}
+
+function remplirListeJeu(id, demandes, vide) {
+  const ol = $(id);
+  ol.replaceChildren(...(demandes.length
+    ? demandes.map((p) => { const li = document.createElement('li'); li.append(construireDemande(p)); return li; })
+    : [Object.assign(document.createElement('li'), { className: 'admin-aide', textContent: vide })]));
+}
+
+/** Options « Liée à » : les publications programmées du site (heure à venir). */
+function remplirLiaisons() {
+  const select = $('jeu-liaison');
+  const garde = select.value;
+  const choix = (jeuEtat?.site ?? []).filter((s) => Date.parse(s.le) > Date.now());
+  select.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'Aucune' }),
+    ...choix.map((s) => Object.assign(document.createElement('option'), { value: s.source, textContent: `${s.libelle}, ${quandParis(Date.parse(s.le))}` })));
+  if (choix.some((s) => s.source === garde)) select.value = garde;
+  const info = $('jeu-liaison-info');
+  if (!jeuEtat?.site_lisible) info.textContent = 'Les publications programmées du site ne sont pas lisibles pour l’instant (jeton GitHub du site absent ?).';
+  else if (!choix.length) info.textContent = 'Aucune publication du site n’est programmée (rubrique Accueil → « Programmer un changement »). La programmation d’un article ou d’une section n’existe pas encore.';
+  else info.textContent = 'Choisir une publication du site reprend son heure : le jeu et le site changeront à la même minute.';
+}
+const liaisonChoisie = () => (jeuEtat?.site ?? []).find((s) => s.source === $('jeu-liaison').value) ?? null;
+
+/** Récapitulatif des heures : Paris, UTC, envoi au jeu ; problèmes signalés. Retour : instant ms ou NaN. */
+function rendreHeuresJeu() {
+  const { date, heure } = lireFormulaireJeu();
+  const r = $('jeu-heures');
+  delete r.dataset.probleme;
+  if (!date || !heure) { r.textContent = 'Choisissez la date et l’heure de sortie (heure de Paris).'; return NaN; }
+  const ms = parisVersMs(date, heure);
+  if (!Number.isFinite(ms)) {
+    r.dataset.probleme = '';
+    r.textContent = 'Cette heure n’existe pas à Paris ce jour-là (passage à l’heure d’été) : choisissez-en une autre.';
+    return NaN;
+  }
+  const envoi = ms - ENVOI_AVANT_MS;
+  let texte = `Sortie ${quandParis(ms)}, soit ${heureUtc(ms)} UTC. Envoi au jeu à ${heureParis(envoi)} (Paris), soit ${heureUtc(envoi)} UTC.`;
+  const l = liaisonChoisie();
+  if (l && Date.parse(l.le) !== ms) { r.dataset.probleme = ''; texte += ' Attention : ce n’est pas l’heure de la publication du site choisie (« Liée à »).'; }
+  if (ms <= Date.now()) { r.dataset.probleme = ''; texte += ' Cette heure est déjà passée.'; }
+  else if (ms - Date.now() < AVANCE_MIN_JEU_MS) { r.dataset.probleme = ''; texte += ' Moins de 40 minutes d’avance : la planification sera refusée.'; }
+  r.textContent = texte;
+  return ms;
+}
+
+function rendreJeu() {
+  const e = jeuEtat;
+  $('jeu-jeton-absent').hidden = e.configure;
+  const s = $('jeu-statut');
+  if (!e.configure) { s.dataset.statut = 'nouveau'; s.textContent = 'Jeton absent'; }
+  else if (e.active) { s.dataset.statut = 'jeu'; s.textContent = `${libelleJeu(e.active)} : ${e.active.version}`; }
+  else { s.dataset.statut = 'nouveau'; s.textContent = 'Aucune sortie planifiée'; }
+  $('jeu-carte-active').hidden = !e.active;
+  if (e.active) {
+    $('jeu-active').replaceChildren(construireDemande(e.active, { complet: true }));
+    const avant = Date.parse(e.active.heure_utc) > Date.now();
+    $('jeu-annuler').hidden = !avant || e.active.annulation_demandee;
+    $('jeu-annuler').textContent = e.active.statut === 'planifie' && !e.active.envoi_incertain ? 'Annuler la planification' : 'Annuler la sortie (arrêter le mécanisme)';
+  }
+  $('jeu-essai').disabled = !e.configure;
+  $('jeu-lire-pr').disabled = !e.configure;
+  $('jeu-planifier').disabled = !e.configure || Boolean(e.active);
+  $('jeu-titre-formulaire').textContent = e.active ? 'Essai à blanc (une sortie est déjà planifiée)' : 'Nouvelle sortie';
+  remplirLiaisons();
+  remplirListeJeu('jeu-essais', e.essais, 'Aucun essai pour l’instant.');
+  remplirListeJeu('jeu-historique', e.historique, 'Aucune sortie précédente.');
+  rendreHeuresJeu();
+  suivreJeu();
+}
+
+/** Tant qu'une demande est en route, l'état est relu (toutes les 5 s pour un essai, 15 s sinon) ; arrêté hors de l'écran. */
+function suivreJeu() {
+  clearTimeout(minuteurJeu);
+  if (ecrans.jeu.hidden || !jeuEtat) return;
+  const essaiEnRoute = jeuEtat.essais.some((p) => ACTIFS_JEU.includes(p.statut));
+  if (!essaiEnRoute && !jeuEtat.active) return;
+  minuteurJeu = setTimeout(async () => {
+    if (ecrans.jeu.hidden) return;
+    try {
+      jeuEtat = await appel('GET', '/api/admin/jeu');
+      rendreJeu();
+    } catch (err) {
+      if (!(err instanceof ErreurSession)) suivreJeu();
+    }
+  }, essaiEnRoute ? 5000 : 15000);
+}
+
+async function ouvrirJeu({ garde = null } = {}) {
+  let lu;
+  try {
+    lu = await appel('GET', '/api/admin/jeu');
+  } catch (err) {
+    if (!(err instanceof ErreurSession)) annoncer(messageErreur(err), { type: 'erreur', duree: 0 });
+    throw err;
+  }
+  jeuEtat = lu;
+  montrerEcran('jeu');
+  remplirLiaisons();
+  remplirFormulaireJeu(garde ?? lu.brouillon ?? {});
+  $('jeu-pr-info').textContent = '';
+  $('jeu-date').min = isoParis(Date.now()).slice(0, 10);
+  referenceJeu = garde ? JSON.stringify({}) : JSON.stringify(lireFormulaireJeu());
+  erreurDans('erreur-jeu', null);
+  rendreJeu();
+}
+
+/** Contrôle des champs avant l'envoi ; message dans la zone d'erreur et focus. Retour : corps de la requête (avec ms), ou null. */
+function champsJeu({ heureObligatoire }) {
+  const f = lireFormulaireJeu();
+  const probleme = (id, texte) => { erreurDans('erreur-jeu', texte); $(id).focus(); return null; };
+  if (!/^v\d{1,3}(\.\d{1,3}){0,3}(-[a-z0-9]{1,16})?$/i.test(f.version)) return probleme('jeu-version', 'Version attendue sous la forme v0.9.');
+  if (!/^\d{1,7}$/.test(f.pr) || Number(f.pr) < 1) return probleme('jeu-pr', 'Numéro de Pull Request attendu.');
+  if (!/^[0-9a-f]{40}$/.test(f.sha)) return probleme('jeu-sha', 'Hash attendu : 40 caractères (0-9, a-f). Touchez « Lire la Pull Request » pour le pré-remplir.');
+  const corps = { version: f.version, pr: Number(f.pr), sha: f.sha };
+  if (heureObligatoire || f.date || f.heure) {
+    const ms = rendreHeuresJeu();
+    if (!Number.isFinite(ms)) return probleme(f.date ? 'jeu-heure' : 'jeu-date', $('jeu-heures').textContent);
+    corps.date = f.date;
+    corps.heure = f.heure;
+    corps.ms = ms;
+  }
+  erreurDans('erreur-jeu', null);
+  return corps;
+}
+
+async function lirePrJeu() {
+  const n = $('jeu-pr').value.trim();
+  if (!/^\d{1,7}$/.test(n)) { erreurDans('erreur-jeu', 'Numéro de Pull Request attendu.'); $('jeu-pr').focus(); return; }
+  const b = $('jeu-lire-pr');
+  b.disabled = true;
+  try {
+    const { pr } = await appel('GET', `/api/admin/jeu/pr/${n}`);
+    const avant = $('jeu-sha').value.trim().toLowerCase();
+    if (pr.sha) $('jeu-sha').value = pr.sha;
+    const etat = pr.fusionnee ? 'fusionnée' : pr.etat === 'ouverte' ? 'ouverte' : 'fermée';
+    $('jeu-pr-info').textContent = `Pull Request n° ${pr.numero} « ${pr.titre} » (${pr.branche} → ${pr.base}, ${etat}). Hash de tête : ${pr.sha ?? 'inconnu'}.`
+      + (avant && pr.sha && avant !== pr.sha ? ` Attention : il remplace le hash saisi (${avant.slice(0, 7)}…) ; vérifiez lequel est validé.` : ' Vérifiez qu’il correspond au hash validé.');
+    erreurDans('erreur-jeu', null);
+  } catch (err) {
+    if (!(err instanceof ErreurSession)) erreurDans('erreur-jeu', messageErreur(err));
+  } finally {
+    b.disabled = !jeuEtat?.configure;
+  }
+}
+
+async function envoyerJeu(chemin, corps, bouton, message) {
+  bouton.disabled = true;
+  erreurDans('erreur-jeu', null);
+  try {
+    const r = await appel('POST', chemin, corps === undefined ? {} : { corps });
+    jeuEtat = r;
+    referenceJeu = JSON.stringify(lireFormulaireJeu());
+    annoncer(message(r), { duree: 12000 });
+  } catch (err) {
+    if (err instanceof ErreurSession) return;
+    erreurDans('erreur-jeu', messageErreur(err));
+    if (err instanceof ErreurApi && err.statut === 409) { try { jeuEtat = await appel('GET', '/api/admin/jeu'); } catch { /* déjà annoncé */ } }
+  } finally {
+    bouton.disabled = false;
+    if (jeuEtat) rendreJeu();
+  }
+}
+
+$('jeu-lire-pr').addEventListener('click', lirePrJeu);
+$('jeu-pr').addEventListener('change', () => { if (jeuEtat?.configure && /^\d{1,7}$/.test($('jeu-pr').value.trim()) && !$('jeu-sha').value.trim()) lirePrJeu(); });
+['jeu-date', 'jeu-heure'].forEach((id) => $(id).addEventListener('input', rendreHeuresJeu));
+$('jeu-liaison').addEventListener('change', () => {
+  const l = liaisonChoisie();
+  if (l) {
+    const iso = isoParis(Date.parse(l.le));
+    $('jeu-date').value = iso.slice(0, 10);
+    $('jeu-heure').value = iso.slice(11, 16);
+  }
+  rendreHeuresJeu();
+});
+$('formulaire-jeu').addEventListener('submit', (e) => e.preventDefault());
+
+$('jeu-essai').addEventListener('click', (e) => {
+  const c = champsJeu({ heureObligatoire: false });
+  if (!c) return;
+  const ms = c.ms ?? Math.ceil((Date.now() + ENVOI_AVANT_MS) / 60000) * 60000;
+  const quand = c.ms ? `avec l’heure prévue (${heureParis(ms)} à Paris, ${heureUtc(ms)} UTC)` : `avec maintenant + 30 minutes (vers ${heureParis(ms)} à Paris)`;
+  if (!window.confirm(`Envoyer un essai à blanc maintenant ?\n\nVersion ${c.version}, Pull Request n° ${c.pr}, hash ${c.sha}, ${quand}.\nLe mécanisme du jeu vérifie et construit tout, sans rien publier.`)) return;
+  const { ms: _ms, ...corps } = c;
+  envoyerJeu('/api/admin/jeu/essai', corps, e.currentTarget, (r) => (r.publication?.statut === 'echoue'
+    ? `Essai refusé : ${r.publication.raison}` : 'Essai à blanc envoyé : son résultat s’affiche plus bas dans quelques instants.'));
+});
+
+$('jeu-planifier').addEventListener('click', (e) => {
+  const c = champsJeu({ heureObligatoire: true });
+  if (!c) return;
+  if (c.ms - Date.now() < AVANCE_MIN_JEU_MS) { erreurDans('erreur-jeu', 'Planifiez au moins 40 minutes à l’avance.'); $('jeu-heure').focus(); return; }
+  const l = liaisonChoisie();
+  if (l && Date.parse(l.le) !== c.ms) {
+    erreurDans('erreur-jeu', 'L’heure ne correspond pas à la publication du site choisie : choisissez-la de nouveau dans « Liée à » pour reprendre son heure, ou choisissez « Aucune ».');
+    return;
+  }
+  const envoi = c.ms - ENVOI_AVANT_MS;
+  const recap = [
+    'Planifier la sortie du jeu ?', '',
+    `Version : ${c.version}`,
+    `Pull Request : n° ${c.pr}`,
+    `Hash : ${c.sha}`,
+    `Sortie : ${quandParis(c.ms)}`,
+    `   soit ${enUtc(c.ms)}`,
+    `Envoi au mécanisme du jeu : ${heureParis(envoi)} (Paris), ${heureUtc(envoi)} UTC`,
+    `Liée à : ${l ? `${l.libelle} (même minute)` : 'aucune publication du site'}`,
+  ].join('\n');
+  if (!window.confirm(recap)) return;
+  const { ms: _ms, ...corps } = c;
+  envoyerJeu('/api/admin/jeu/planifier', { ...corps, liaison: l ? l.source : null }, e.currentTarget,
+    () => `Sortie planifiée : ${c.version} ${quandParis(c.ms)}. La demande partira vers le jeu à ${heureParis(envoi)}.`);
+});
+
+$('jeu-brouillon').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  const f = lireFormulaireJeu();
+  b.disabled = true;
+  try {
+    jeuEtat = await appel('PUT', '/api/admin/jeu/brouillon', { corps: { ...f, pr: f.pr || null, liaison: f.liaison || null } });
+    referenceJeu = JSON.stringify(lireFormulaireJeu());
+    rendreJeu();
+    annoncer('Brouillon gardé : il reviendra à la prochaine ouverture de cette rubrique.');
+  } catch (err) {
+    if (!(err instanceof ErreurSession)) erreurDans('erreur-jeu', messageErreur(err));
+  } finally {
+    b.disabled = false;
+  }
+});
+
+$('jeu-annuler').addEventListener('click', (e) => {
+  const p = jeuEtat?.active;
+  if (!p) return;
+  const texte = p.statut === 'planifie' && !p.envoi_incertain
+    ? `Annuler la planification de ${p.version} ? Rien n’a encore été envoyé au jeu.`
+    : `Annuler la sortie de ${p.version} ? La demande est déjà partie : l’exécution du mécanisme du jeu sera arrêtée avant l’heure.`;
+  if (!window.confirm(texte)) return;
+  envoyerJeu(`/api/admin/jeu/${p.id}/annuler`, undefined, e.currentTarget, (r) => (r.publication?.statut === 'annule'
+    ? `Sortie de ${p.version} annulée.` : 'Annulation demandée à GitHub : l’état se met à jour dans quelques instants.'));
+});
+$('jeu-actualiser').addEventListener('click', async () => {
+  try {
+    jeuEtat = await appel('GET', '/api/admin/jeu');
+    rendreJeu();
+  } catch (err) {
+    if (!(err instanceof ErreurSession)) erreurDans('erreur-jeu', messageErreur(err));
+  }
+});
+
+// Rubrique Accueil : « Reprendre l'heure de la sortie du jeu » quand une sortie est planifiée (lecture silencieuse : sans effet si elle échoue).
+async function lireJeuPourAccueil() {
+  try {
+    const e = await appel('GET', '/api/admin/jeu');
+    jeuPourAccueil = e.active && Date.parse(e.active.heure_utc) > Date.now() ? e.active : null;
+  } catch { jeuPourAccueil = null; }
+  $('accueil-jeu').hidden = !jeuPourAccueil || $('accueil-carte-programmer').hidden;
+  if (jeuPourAccueil) $('accueil-jeu-texte').textContent = `Jeu ${jeuPourAccueil.version} : sortie ${quandParis(Date.parse(jeuPourAccueil.heure_utc))}.`;
+}
+$('accueil-depuis-jeu').addEventListener('click', () => {
+  if (!jeuPourAccueil) return;
+  const iso = isoParis(Date.parse(jeuPourAccueil.heure_utc));
+  $('accueil-date').value = iso.slice(0, 10);
+  $('accueil-heure').value = iso.slice(11, 16);
+  rendreRecapAccueil();
+  annoncer('Heure de la sortie du jeu reprise : choisissez la version, puis « Programmer ». Ensuite, liez la sortie du jeu à cette programmation (rubrique Jeu).');
 });
 
 // ---------- Démarrage ----------

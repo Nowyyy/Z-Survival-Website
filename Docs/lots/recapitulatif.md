@@ -142,6 +142,12 @@ Dépôt : `Nowyyy/Z-Survival-Website` · Bilans détaillés : un fichier par lot
   toujours le plus proche (#77).
 - Les rares images assombries par le rendu logiciel (carte d'ombres du jeu) sont réparées automatiquement.
 
+## Lot publication-jeu — Publication du jeu planifiée depuis l'admin
+- Rubrique **Jeu** de l'admin : version, Pull Request (hash lu sur la PR), heure de Paris et UTC, liaison avec le changement programmé de
+  l'accueil (même minute), essai à blanc, état lu dans GitHub, annulation. Le serveur envoie la demande au mécanisme « Publication » du jeu
+  à H − 30 min, une seule fois, par une tâche Cloud Scheduler authentifiée (OIDC). Fiche : `Docs/ref/publication-jeu.md` ; bilan :
+  `Docs/lots/lot-publication-jeu.md`. À faire par le propriétaire : jeton du jeu et tâche (`installer-gcp.sh --publication-jeu`).
+
 ## Scène de l'accueil : retours 11 à 19 (PR #55, #57, #62, #63, #66, #68 à #70, #73)
 - Zombie corrigé (épaules, bras qui griffe, bouche qui s'ouvre quand il tend le bras), **personnage 2 en militaire**, zombie tourné vers le
   personnage 1.
@@ -191,7 +197,8 @@ Dépôt : `Nowyyy/Z-Survival-Website` · Bilans détaillés : un fichier par lot
 - **Personnages** et **Armes** : encore provisoires, sous l'encart « Prochainement ».
 - **À propos** : bloc du jeu (clip du vrai jeu) et bloc du studio (logo animé), titres et textes modifiables depuis l'admin,
   pied de page (plus de crédits).
-- **Admin** (https://zsurvival-game.com/admin/) : articles, images et bibliothèque, page « À propos » (deux blocs), bandeau d'alerte.
+- **Admin** (https://zsurvival-game.com/admin/) : articles, images et bibliothèque, page « À propos » (deux blocs), bandeau d'alerte,
+  publication du jeu planifiée (rubrique « Jeu », en attente du jeton du jeu et du mécanisme du lot 9m du jeu).
 - **Adresse** https://zsurvival-game.com/, aperçu de partage, icônes, référencement ; français / anglais partout.
 - **Serveur** : Cloud Run (Francfort, 0 instance au repos) + Turso ; secrets dans Secret Manager (jeton GitHub des images, webhook Discord).
 

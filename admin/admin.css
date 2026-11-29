@@ -623,6 +623,44 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
    et tablette : une seule colonne, menu en rangée en haut (aucune règle ci-dessous ne s'y applique ; l'aperçu en direct y est caché).
    ========================================================================================================================== */
 .admin-direct { display: none; }
+/* ---------- Publication du jeu (lot publication-jeu) : sortie planifiée, essais, état lu dans GitHub ---------- */
+#ecran-jeu .admin-carte { display: flex; flex-direction: column; gap: 10px; }
+.admin-jeu-alerte {
+  padding: 10px 12px;
+  border: 1px dashed var(--color-warning);
+  border-radius: var(--radius-md);
+  color: var(--color-warning);
+  line-height: 1.4;
+}
+.admin-jeu-ligne { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 480px) { .admin-jeu-ligne { grid-template-columns: 1fr 1fr; } }
+.admin-jeu-ligne input, #ecran-jeu select { min-height: var(--touch-target); }
+.admin-jeu-hash { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
+.admin-jeu-demande { display: flex; flex-direction: column; gap: 6px; }
+.admin-jeu-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.admin-jeu-detail { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; overflow-wrap: anywhere; }
+.admin-jeu-probleme { color: var(--color-action-text); font-weight: 700; }
+.admin-jeu-lien { color: var(--color-action-text); align-self: flex-start; }
+.admin-jeu-compte-rendu {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-border);
+  background: var(--color-surface-raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.admin-jeu-evenements { display: flex; flex-direction: column; gap: 2px; padding-left: 1.2em; font-size: 0.85rem; color: var(--color-text-muted); }
+.admin-jeu-liste { display: flex; flex-direction: column; gap: 12px; }
+.admin-jeu-boutons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.admin-jeu-colonne { display: flex; flex-direction: column; gap: 14px; }
+#accueil-jeu[hidden], .admin-jeu-boutons[hidden] { display: none; }
+.admin-jeu-liste > li + li { padding-top: 12px; border-top: 1px solid var(--color-surface-raised); }
+.admin-statut[data-statut="echoue"] { border: 1px solid var(--color-action-text); color: var(--color-action-text); }
+.admin-statut[data-statut="jeu"] { border-style: solid; }
+
 @media (min-width: 1100px) {
   /* Menu des catégories en colonne fixe à gauche, toujours visible, quel que soit l'écran ; le contenu se décale d'autant. */
   :root { --admin-largeur-menu: 14rem; }
@@ -736,6 +774,12 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   #ecran-accueil > #erreur-accueil { grid-row: 7; }
   .admin-accueil-versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); align-items: start; }
   .admin-accueil-titre-versions { margin-top: 0; }
+
+  /* Publication du jeu : sortie planifiée et formulaire à gauche, essais et sorties précédentes à droite. */
+  #ecran-jeu { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-auto-flow: row dense; column-gap: 32px; align-items: start; }
+  #ecran-jeu > * { grid-column: 1 / -1; }
+  #ecran-jeu > #jeu-carte-active, #ecran-jeu > #formulaire-jeu { grid-column: 1; }
+  #ecran-jeu > .admin-jeu-colonne { grid-column: 2; grid-row: span 2; }
 }
 /* Bloc des versions de l'accueil : même espacement que les autres éléments de l'écran (téléphone compris). */
 .admin-accueil-bloc-versions { display: flex; flex-direction: column; gap: 14px; }

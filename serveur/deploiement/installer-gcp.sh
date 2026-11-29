@@ -15,6 +15,12 @@
 #
 #   bash <(curl -fsSL https://raw.githubusercontent.com/Nowyyy/Z-Survival-Website/main/serveur/deploiement/installer-gcp.sh) --discord
 #
+# Pour la publication du jeu planifiée depuis l'admin (lot publication-jeu, Docs/ref/publication-jeu.md), ajouter « --publication-jeu » :
+# range le jeton GitHub du JEU (dépôt Nowyyy/Z-Survival), le donne au serveur, et crée (ou remet à jour) la tâche Cloud Scheduler
+# « publication-jeu » qui appelle le serveur chaque minute avec un jeton OIDC du compte « planificateur-site » (aucun droit) :
+#
+#   bash <(curl -fsSL https://raw.githubusercontent.com/Nowyyy/Z-Survival-Website/main/serveur/deploiement/installer-gcp.sh) --publication-jeu
+#
 # Ce que fait le script (relançable sans casse : chaque étape regarde d'abord ce qui existe) :
 #   1. vérifie le projet (z-survival-website) ;
 #   2. active les API nécessaires ;
@@ -37,12 +43,14 @@ main() {
   set -Eeuo pipefail
   # --jeton-github : ne ranger QUE le jeton GitHub des images (le reste n'est ni vérifié ni modifié).
   # --discord : ne ranger QUE l'adresse du webhook Discord des actualités (lot 3c).
-  local JETON_SEUL=0 DISCORD_SEUL=0
+  # --publication-jeu : ne ranger QUE le jeton GitHub du jeu et créer la tâche planifiée (lot publication-jeu).
+  local JETON_SEUL=0 DISCORD_SEUL=0 JEU_SEUL=0
   case "${1:-}" in
     --jeton-github) JETON_SEUL=1 ;;
     --discord) DISCORD_SEUL=1 ;;
+    --publication-jeu) JEU_SEUL=1 ;;
     "") ;;
-    *) echo "✖ Option inconnue : $1 (options possibles : --jeton-github, --discord)" >&2; exit 1 ;;
+    *) echo "✖ Option inconnue : $1 (options possibles : --jeton-github, --discord, --publication-jeu)" >&2; exit 1 ;;
   esac
   set +o history 2>/dev/null || true
   umask 077
@@ -67,11 +75,14 @@ main() {
   local S_GITHUB="github-jeton-images"
   # Lot 3c : adresse du webhook Discord du salon des actualités (facultatif ; sans elle, pas d'annonce).
   local S_DISCORD="discord-webhook-actus"
+  # Lot publication-jeu : jeton GitHub du dépôt du jeu (facultatif ; sans lui, la rubrique « Jeu » de l'admin affiche « jeton absent »),
+  # tâche Cloud Scheduler et son compte de service (aucun rôle : il ne sert qu'à signer l'appel, vérifié par le serveur).
+  local S_JEU="github-jeton-jeu" DEPOT_JEU="Nowyyy/Z-Survival" TACHE="publication-jeu" SA_TACHE="planificateur-site"
   local IMAGE_ATTENTE="us-docker.pkg.dev/cloudrun/container/hello"
 
   local ETAPE="démarrage"
   trap 'echo; echo "✖ Arrêt pendant : ${ETAPE}. Rien de grave : corrigez si besoin, puis relancez la même ligne." >&2' ERR
-  trap 'unset turso_url turso_jeton identifiant mdp1 mdp2 jeton_github webhook 2>/dev/null || true' EXIT
+  trap 'unset turso_url turso_jeton identifiant mdp1 mdp2 jeton_github webhook jeton_jeu 2>/dev/null || true' EXIT
 
   titre() { printf '\n\033[1m== %s ==\033[0m\n' "$1"; ETAPE="$1"; }
   info() { printf '   %s\n' "$1"; }
@@ -254,6 +265,91 @@ main() {
       info "Service Cloud Run pas encore créé : relancez ce script sans option pour l'installation complète."
     fi
   }
+
+  # --- Publication du jeu (lot publication-jeu) ----------------------------------------------------------------------
+  # Demande le jeton GitHub du jeu (saisie masquée), le contrôle auprès de GitHub, le range. Retour 1 si la personne remet à plus tard.
+  demander_jeton_jeu() {
+    local jeton_jeu="" code
+    info "Jeton GitHub « fine-grained » : dépôt ${DEPOT_JEU} SEULEMENT ; permissions Contents (lecture et écriture), Actions (lecture et"
+    info "écriture), Pull requests (lecture), Metadata (lecture, automatique). Il commence par github_pat_. Pas à pas : Docs/ref/publication-jeu.md."
+    while true; do
+      lire_masque jeton_jeu "   Jeton GitHub du jeu (Entrée seule = plus tard) : "
+      jeton_jeu="$(printf '%s' "$jeton_jeu" | tr -d '[:space:]')"
+      if [[ -z "$jeton_jeu" ]]; then info "Jeton remis à plus tard : la rubrique « Jeu » de l'admin affichera « jeton absent »."; return 1; fi
+      if [[ ! "$jeton_jeu" =~ ^github_pat_[A-Za-z0-9_]{40,}$ ]]; then
+        info "Jeton non reconnu : un jeton « fine-grained » commence par github_pat_ (copiez-le en entier). Réessayez."
+        continue
+      fi
+      # Contrôles (le jeton passe par l'entrée standard de curl, jamais en argument) : accès au dépôt, puis lecture des exécutions (Actions).
+      code="$(printf 'Authorization: Bearer %s\n' "$jeton_jeu" | curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H @- \
+        -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${DEPOT_JEU}" 2>/dev/null || true)"
+      if [[ "$code" == "200" ]]; then
+        code="$(printf 'Authorization: Bearer %s\n' "$jeton_jeu" | curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H @- \
+          -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${DEPOT_JEU}/actions/runs?per_page=1" 2>/dev/null || true)"
+        if [[ "$code" == "200" ]]; then fait "Jeton accepté par GitHub pour ${DEPOT_JEU} (dépôt et exécutions lisibles)"; break; fi
+        info "Le jeton ouvre ${DEPOT_JEU} mais pas ses exécutions (code ${code:-aucun}) : permission « Actions » oubliée ?"
+      else
+        info "GitHub refuse ce jeton pour ${DEPOT_JEU} (code ${code:-aucun}) : expiré, ou dépôt non choisi dans « Repository access » ?"
+      fi
+      if oui_non "   Le ranger quand même ?" n; then break; fi
+    done
+    printf '%s' "$jeton_jeu" | ranger "$S_JEU"
+    unset jeton_jeu
+    return 0
+  }
+  # Donne le jeton du jeu au serveur (GITHUB_JETON_JEU, version « latest ») avec l'audience attendue de la tâche (TACHE_AUDIENCE = adresse
+  # du service), puis crée ou remet à jour la tâche Cloud Scheduler (chaque minute, jeton OIDC du compte planificateur-site).
+  brancher_publication_jeu() {
+    local avec_jeton="$1" adresse email_tache="${SA_TACHE}@${projet}.iam.gserviceaccount.com" verbe options code
+    if ! existe gcloud run services describe "$SERVICE" --region="$REGION"; then
+      info "Service Cloud Run pas encore créé : relancez ce script sans option pour l'installation complète."; return 0
+    fi
+    adresse="$(gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)')"
+    options=(--update-env-vars="TACHE_AUDIENCE=${adresse},TACHE_COMPTE=${email_tache}")
+    if [[ "$avec_jeton" == 1 ]]; then
+      reessayer gcloud secrets add-iam-policy-binding "$S_JEU" --member="serviceAccount:${EMAIL_SERVEUR}" \
+        --role="roles/secretmanager.secretAccessor" --quiet >/dev/null
+      options+=(--update-secrets="GITHUB_JETON_JEU=${S_JEU}:latest")
+    fi
+    gcloud run services update "$SERVICE" --region="$REGION" "${options[@]}" --quiet >/dev/null
+    if [[ "$avec_jeton" == 1 ]]; then fait "Jeton du jeu donné au serveur (nouvelle révision lancée)"
+    else info "Pas de jeton du jeu : la rubrique « Jeu » affichera « jeton absent » (relancez cette ligne avec le jeton)."; fi
+
+    titre "Tâche planifiée « ${TACHE} » (Cloud Scheduler, chaque minute)"
+    gcloud services enable cloudscheduler.googleapis.com --quiet >/dev/null
+    attendre_api "Cloud Scheduler" gcloud scheduler jobs list --location="$REGION" --limit=1
+    if ! existe gcloud iam service-accounts describe "$email_tache"; then
+      gcloud iam service-accounts create "$SA_TACHE" --display-name="Tâche planifiée publication-jeu (signe l'appel, aucun droit)" --quiet >/dev/null
+      fait "Compte « ${SA_TACHE} » créé (aucun rôle)"
+    fi
+    if existe gcloud scheduler jobs describe "$TACHE" --location="$REGION"; then verbe=update; else verbe=create; fi
+    reessayer gcloud scheduler jobs "$verbe" http "$TACHE" --location="$REGION" --schedule='* * * * *' --time-zone='Europe/Paris' \
+      --uri="${adresse}/api/tache/publication-jeu" --http-method=POST \
+      --oidc-service-account-email="$email_tache" --oidc-token-audience="$adresse" \
+      --attempt-deadline=60s --max-retry-attempts=0 \
+      --description="Publication du jeu planifiée depuis l'admin (envoi à H - 30 min). Docs/ref/publication-jeu.md" --quiet >/dev/null
+    fait "Tâche « ${TACHE} » prête (${verbe}) : chaque minute, POST ${adresse}/api/tache/publication-jeu, jeton OIDC de ${SA_TACHE}"
+    info "Essai de la tâche (une fois, tout de suite)…"
+    sleep 20 # la nouvelle révision du serveur démarre
+    gcloud scheduler jobs run "$TACHE" --location="$REGION" --quiet >/dev/null || true
+    sleep 15
+    code="$(lire gcloud scheduler jobs describe "$TACHE" --location="$REGION" --format='value(status.code)')"
+    if [[ -z "$code" || "$code" == "0" ]]; then fait "La tâche a joint le serveur (appel accepté)"
+    else info "Dernier appel de la tâche : code ${code} (relancez la même ligne dans quelques minutes ; sinon, me prévenir)."; fi
+  }
+
+  if [[ "$JEU_SEUL" == 1 ]]; then
+    titre "Jeton GitHub du jeu (saisie masquée : rien ne s'affiche quand vous collez, c'est normal)"
+    local avec=0
+    if a_une_valeur "$S_JEU"; then info "Un jeton du jeu est déjà rangé : Entrée seule le garde, un nouveau le remplace."; fi
+    if demander_jeton_jeu; then avec=1; elif a_une_valeur "$S_JEU"; then avec=1; fi
+    brancher_publication_jeu "$avec"
+    titre "Terminé"
+    info "Admin → menu « Jeu » : saisissez la version, la Pull Request et l'heure ; faites d'abord un essai à blanc."
+    info "Pensez à noter l'expiration du jeton du jeu dans votre agenda."
+    ETAPE="fin"
+    return 0
+  fi
 
   if [[ "$DISCORD_SEUL" == 1 ]]; then
     titre "Webhook Discord des actualités (saisie masquée : rien ne s'affiche quand vous collez, c'est normal)"

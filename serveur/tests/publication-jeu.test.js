@@ -1,0 +1,382 @@
+// Lot publication-jeu : planification de la sortie du jeu, envoi unique à H − 30 min par la tâche planifiée (horloge simulée, heure
+// d'hiver et d'été), suivi, annulation avant et après l'envoi, refus, routes protégées, appel de la tâche vérifié (OIDC), aucun secret
+// renvoyé ni journalisé. Le dépôt du jeu est un double local (tests/jeu-simule.js) ; aucune requête réseau réelle.
+
+import { test, describe, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fabriquer, ORIGINE } from './aide.js';
+import { jeuSimule } from './jeu-simule.js';
+import { creerVerificateurOidc, ADRESSE_CLES_GOOGLE } from '../src/oidc.js';
+import { parisVersMs, heures } from '../src/publication-jeu.js';
+import { ADRESSE_SERVICE, COMPTE_TACHE, lireConfig, valeursSecretes } from '../src/config.js';
+import { fichierAccueil } from '../src/accueil.js';
+import { creerJeton } from '../src/jeton.js';
+
+const JETON_JEU = `github_pat_${randomBytes(30).toString('hex')}`;
+const JETON_SITE = `github_pat_${randomBytes(30).toString('hex')}`;
+const SHA = 'a'.repeat(39) + 'b';
+const PR = 123;
+const HIVER = { date: '2026-12-05', heure: '19:00', utc: '2026-12-05T18:00:00Z', paris: '2026-12-05T19:00:00+01:00' };
+const ETE = { date: '2027-06-12', heure: '19:00', utc: '2027-06-12T17:00:00Z', paris: '2027-06-12T19:00:00+02:00' };
+const MIN = 60 * 1000;
+// Jeton d'admin frais à l'heure simulée (il vaut 2 h et l'horloge des tests avance de plusieurs heures).
+const jt = () => creerJeton(s.config.cleSession, horloge.t).jeton;
+
+// --- Clés OIDC de test (Google simulé) ---
+const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const JWKS = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'cle-test', alg: 'RS256', use: 'sig' }] };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function jetonOidc(charge, { cle = privateKey, kid = 'cle-test' } = {}) {
+  const entete = b64({ alg: 'RS256', kid, typ: 'JWT' });
+  const corps = b64(charge);
+  return `${entete}.${corps}.${sign('RSA-SHA256', Buffer.from(`${entete}.${corps}`), cle).toString('base64url')}`;
+}
+
+// --- dépôt du site simulé : contenus/accueil.json et table des versions (liaison avec la bascule de l'accueil) ---
+const TABLE = readFileSync(new URL('../../js/accueil-boucle.js', import.meta.url), 'utf8');
+const shaDe = (t) => createHash('sha1').update(t).digest('hex');
+function siteSimule() {
+  const etat = { contenu: fichierAccueil({ versionActive: 'v1', bascule: null }) };
+  etat.fetch = async (adresse, options = {}) => {
+    if (options.headers?.Authorization !== `Bearer ${JETON_SITE}`) return new Response('{}', { status: 401 });
+    const texte = /accueil-boucle\.js/.test(adresse) ? TABLE : /contenus\/accueil\.json/.test(adresse) ? etat.contenu : null;
+    if (texte === null) return new Response('{}', { status: 404 });
+    return Response.json({ sha: shaDe(texte), content: Buffer.from(texte).toString('base64') });
+  };
+  return etat;
+}
+
+let s; let jeu; let site; let horloge;
+async function preparer({ env = {}, maintenant = Date.parse('2026-12-05T12:00:00Z') } = {}) {
+  horloge = { t: maintenant };
+  jeu = jeuSimule({ jeton: JETON_JEU, avance: 'auto', maintenant: () => horloge.t, prs: { [PR]: { titre: 'Lot 9m — v0.9', sha: SHA } } });
+  site = siteSimule();
+  const verifierOidc = creerVerificateurOidc({ maintenant: () => horloge.t, fetchCles: async (u) => (u === ADRESSE_CLES_GOOGLE ? Response.json(JWKS) : new Response('', { status: 404 })) });
+  s = await fabriquer({ env: { GITHUB_JETON_JEU: JETON_JEU, GITHUB_JETON_IMAGES: JETON_SITE, ...env }, fetchJeu: (...a) => jeu.fetch(...a), fetchGithub: (...a) => site.fetch(...a), verifierOidc });
+  s.horloge.t = maintenant;
+  horloge = s.horloge;
+  await s.connecter(); // la vraie connexion marche ; ensuite, jt() à chaque requête
+}
+const chargeTache = (extra = {}) => ({
+  iss: 'https://accounts.google.com', aud: ADRESSE_SERVICE, email: COMPTE_TACHE, email_verified: true,
+  iat: Math.floor(horloge.t / 1000), exp: Math.floor(horloge.t / 1000) + 3600, ...extra,
+});
+const tache = (charge = chargeTache()) => s.requete('POST', '/api/tache/publication-jeu', { entetes: { Authorization: `Bearer ${jetonOidc(charge)}` } });
+const planifier = (h = HIVER, extra = {}) => s.requete('POST', '/api/admin/jeu/planifier', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA, date: h.date, heure: h.heure, ...extra } });
+const etat = () => s.requete('GET', '/api/admin/jeu', { jeton: jt() });
+const dispatches = () => jeu.appels.filter((a) => a.chemin.endsWith('/dispatches'));
+
+describe('heure de Paris', () => {
+  test('hiver, été, heures inexistante et double refusées', () => {
+    assert.equal(new Date(parisVersMs(HIVER.date, HIVER.heure)).toISOString(), '2026-12-05T18:00:00.000Z');
+    assert.equal(new Date(parisVersMs(ETE.date, ETE.heure)).toISOString(), '2027-06-12T17:00:00.000Z');
+    assert.deepEqual(heures(Date.parse(HIVER.utc)), { paris: HIVER.paris, utc: HIVER.utc });
+    assert.deepEqual(heures(Date.parse(ETE.utc)), { paris: ETE.paris, utc: ETE.utc });
+    assert.throws(() => parisVersMs('2027-03-28', '02:30'), /n'existe pas/);
+    assert.throws(() => parisVersMs('2026-10-25', '02:30'), /existe deux fois/);
+    assert.throws(() => parisVersMs('2026-02-30', '19:00'), /impossible/);
+    assert.throws(() => parisVersMs('2026-12-05', '7h'), /attendues/);
+  });
+});
+
+describe('publication du jeu', () => {
+  beforeEach(() => preparer());
+  afterEach(() => s.fermer());
+
+  test('routes protégées : sans connexion 401, autre origine 403', async () => {
+    for (const [m, c] of [['GET', '/api/admin/jeu'], ['GET', `/api/admin/jeu/pr/${PR}`], ['POST', '/api/admin/jeu/planifier'], ['POST', '/api/admin/jeu/essai'],
+      ['POST', '/api/admin/jeu/1/annuler'], ['PUT', '/api/admin/jeu/brouillon'], ['DELETE', '/api/admin/jeu/brouillon']]) {
+      assert.equal((await s.requete(m, c, { corps: m === 'GET' || m === 'DELETE' ? undefined : {} })).statut, 401, `${m} ${c}`);
+      assert.equal((await s.requete(m, c, { jeton: jt(), origine: 'https://exemple.com' })).statut, 403, `${m} ${c} origine`);
+    }
+    assert.equal((await etat()).statut, 200);
+  });
+
+  test('tâche planifiée : jeton OIDC de Google obligatoire et vérifié', async () => {
+    assert.equal((await s.requete('POST', '/api/tache/publication-jeu')).statut, 401);
+    assert.equal((await s.requete('POST', '/api/tache/publication-jeu', { jeton: jt() })).statut, 401); // jeton de l'admin : refusé
+    assert.equal((await tache(chargeTache({ aud: 'https://ailleurs.example' }))).statut, 401);
+    assert.equal((await tache(chargeTache({ email: 'intrus@example.com' }))).statut, 401);
+    assert.equal((await tache(chargeTache({ email_verified: false }))).statut, 401);
+    assert.equal((await tache(chargeTache({ iss: 'https://faux.example' }))).statut, 401);
+    assert.equal((await tache(chargeTache({ exp: Math.floor(horloge.t / 1000) - 600 }))).statut, 401);
+    const autre = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+    const faux = jetonOidc(chargeTache(), { cle: autre });
+    assert.equal((await s.requete('POST', '/api/tache/publication-jeu', { entetes: { Authorization: `Bearer ${faux}` } })).statut, 401);
+    const ok = await tache();
+    assert.equal(ok.statut, 200);
+    assert.deepEqual(ok.json, { configure: true, envoyees: 0, suivies: 0 });
+    assert.ok(s.lignes.some((l) => l.includes('appel refusé')));
+  });
+
+  test('Pull Request : hash de tête lu dans le dépôt du jeu', async () => {
+    const r = await s.requete('GET', `/api/admin/jeu/pr/${PR}`, { jeton: jt() });
+    assert.equal(r.statut, 200);
+    assert.equal(r.json.pr.sha, SHA);
+    assert.equal(r.json.pr.titre, 'Lot 9m — v0.9');
+    assert.equal((await s.requete('GET', '/api/admin/jeu/pr/999', { jeton: jt() })).statut, 404);
+    assert.equal((await s.requete('GET', '/api/admin/jeu/pr/abc', { jeton: jt() })).statut, 400);
+  });
+
+  test('refus : heure passée, à moins de 40 min, champs invalides, deux publications', async () => {
+    horloge.t = Date.parse('2026-12-05T18:30:00Z');
+    assert.match((await planifier()).json.erreur, /passée/);
+    horloge.t = Date.parse('2026-12-05T17:21:00Z'); // 39 min avant
+    assert.match((await planifier()).json.erreur, /40 minutes/);
+    horloge.t = Date.parse('2026-12-05T17:20:00Z'); // 40 min avant : accepté
+    for (const extra of [{ version: '0.9' }, { pr: 0 }, { sha: 'xyz' }, { inconnu: 1 }]) assert.equal((await planifier(HIVER, extra)).statut, 400);
+    const r = await planifier();
+    assert.equal(r.statut, 201);
+    assert.equal(r.json.publication.statut, 'planifie');
+    const deux = await planifier({ date: '2026-12-06', heure: '19:00' });
+    assert.equal(deux.statut, 409);
+    assert.match(deux.json.erreur, /déjà planifiée/);
+    assert.equal(dispatches().length, 0);
+  });
+
+  for (const [nom, h] of [['hiver', HIVER], ['été', ETE]]) {
+    test(`envoi unique à H − 30 min (${nom}) : heure affichée = heure envoyée`, async () => {
+      horloge.t = Date.parse(h.utc) - 3 * 3600 * 1000;
+      const r = await planifier(h);
+      assert.equal(r.statut, 201);
+      const p = r.json.publication;
+      assert.equal(p.heure, h.paris);
+      assert.equal(p.heure_utc, h.utc);
+      assert.equal(p.envoi_prevu.utc, new Date(Date.parse(h.utc) - 30 * MIN).toISOString().replace('.000Z', 'Z'));
+
+      horloge.t = Date.parse(h.utc) - 31 * MIN;
+      assert.equal((await tache()).json.envoyees, 0);
+      assert.equal(dispatches().length, 0);
+
+      horloge.t = Date.parse(h.utc) - 30 * MIN + 2000;
+      const [a, b] = await Promise.all([tache(), tache()]); // deux passages simultanés : un seul envoi
+      assert.equal(a.json.envoyees + b.json.envoyees, 1);
+      assert.equal(dispatches().length, 1);
+      const envoi = JSON.parse(dispatches()[0].corps);
+      assert.deepEqual(envoi, { event_type: 'publier-version', client_payload: { version: 'v0.9', pr: PR, sha: SHA, heure: h.paris, essai: false, id: p.demande_id } });
+      assert.equal(dispatches()[0].entetes.Authorization, `Bearer ${JETON_JEU}`);
+
+      horloge.t += MIN;
+      await tache();
+      horloge.t += MIN;
+      await tache();
+      assert.equal(dispatches().length, 1, 'jamais deux envois');
+
+      let e = (await etat()).json;
+      assert.equal(e.active.statut, 'en_cours'); // le double attend l'heure
+      assert.equal(e.active.nom_execution, `Publication v0.9 ${p.demande_id}`);
+      assert.match(e.active.run_url, /^https:\/\/github\.com\/Nowyyy\/Z-Survival\/actions\/runs\/\d+$/);
+      assert.match(e.active.etape, /Attente de l'heure/);
+
+      horloge.t = Date.parse(h.utc) + 5000;
+      await tache();
+      e = (await etat()).json;
+      assert.equal(e.active, null);
+      assert.equal(e.historique[0].statut, 'publie');
+      assert.match(e.historique[0].compte_rendu, /publiée/);
+    });
+  }
+
+  test('suivi : échec du mécanisme (étape et raison)', async () => {
+    await planifier();
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    jeu.terminer('failure', 'Construction');
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].statut, 'echoue');
+    assert.equal(e.historique[0].etape, 'publier › Construction');
+    assert.match(e.historique[0].raison, /échoué/);
+    assert.match(e.historique[0].compte_rendu, /échouée/);
+  });
+
+  test('annulation avant l\'envoi : aucun appel au jeu, nouvelle planification possible', async () => {
+    const p = (await planifier()).json.publication;
+    const r = await s.requete('POST', `/api/admin/jeu/${p.id}/annuler`, { jeton: jt() });
+    assert.equal(r.statut, 200);
+    assert.equal(r.json.publication.statut, 'annule');
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    assert.equal(jeu.appels.filter((a) => a.methode === 'POST').length, 0);
+    assert.equal((await planifier({ date: '2026-12-06', heure: '19:00' })).statut, 201);
+  });
+
+  test('annulation après l\'envoi et avant l\'heure : exécution annulée ; après l\'heure : refusée', async () => {
+    const p = (await planifier()).json.publication;
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    horloge.t += 5 * MIN;
+    const r = await s.requete('POST', `/api/admin/jeu/${p.id}/annuler`, { jeton: jt() });
+    assert.equal(r.statut, 200);
+    assert.equal(r.json.publication.statut, 'annule');
+    assert.equal(jeu.annulations.length, 1);
+
+    const q = (await planifier({ date: '2026-12-05', heure: '20:00' })).json.publication;
+    horloge.t = Date.parse('2026-12-05T19:00:00Z') - 30 * MIN;
+    await tache();
+    horloge.t = Date.parse('2026-12-05T19:00:00Z') + MIN;
+    const trop = await s.requete('POST', `/api/admin/jeu/${q.id}/annuler`, { jeton: jt() });
+    assert.equal(trop.statut, 409);
+    assert.match(trop.json.erreur, /passée/);
+  });
+
+  test('envoi incertain (502 reçu) : recherche par le nom, pas de second envoi', async () => {
+    await planifier();
+    jeu.panne = 1;
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    assert.equal(dispatches().length, 1);
+    assert.equal((await etat()).json.active.envoi_incertain, true);
+    horloge.t += MIN;
+    await tache(); // moins de 2 min : on attend
+    assert.equal(dispatches().length, 1);
+    horloge.t += MIN + 1000;
+    await tache();
+    assert.equal(dispatches().length, 1, 'retrouvée par son nom, sans renvoi');
+    assert.equal((await etat()).json.active.statut, 'en_cours');
+  });
+
+  test('envoi perdu (502, jamais reçu) ou coupé : renvoyé avec le même id, une seule exécution', async () => {
+    const p = (await planifier()).json.publication;
+    jeu.perte = 1;
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    horloge.t += 2 * MIN + 1000;
+    jeu.coupure = 1;
+    await tache();
+    horloge.t += 2 * MIN + 1000;
+    await tache();
+    const ids = dispatches().map((d) => JSON.parse(d.corps).client_payload.id);
+    assert.deepEqual(ids, [p.demande_id, p.demande_id]);
+    assert.equal(jeu.runs.length, 1);
+    assert.equal((await etat()).json.active.statut, 'en_cours');
+  });
+
+  test('trop tard (aucun passage avant H − 11 min) : échec sans envoi', async () => {
+    await planifier();
+    horloge.t = Date.parse(HIVER.utc) - 10 * MIN;
+    await tache();
+    assert.equal(dispatches().length, 0);
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].statut, 'echoue');
+    assert.match(e.historique[0].raison, /Trop tard/);
+  });
+
+  test('exécution introuvable 10 min après l\'envoi (mécanisme absent) : échec clair', async () => {
+    await planifier();
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    const avant = jeu.fetch; // le mécanisme « absent » : la demande est acceptée mais aucune exécution n'apparaît
+    jeu.fetch = async (u, o) => { const r = await avant(u, o); if (u.endsWith('/dispatches')) jeu.runs.length = 0; return r; };
+    await tache();
+    horloge.t += 11 * MIN;
+    await tache();
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].statut, 'echoue');
+    assert.match(e.historique[0].raison, /Aucune exécution/);
+  });
+
+  test('essai à blanc : envoyé tout de suite (heure prévue, sinon maintenant + 30 min), compte rendu', async () => {
+    const sans = await s.requete('POST', '/api/admin/jeu/essai', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA } });
+    assert.equal(sans.statut, 200);
+    assert.equal(sans.json.publication.statut, 'envoye');
+    let envoi = JSON.parse(dispatches()[0].corps).client_payload;
+    assert.equal(envoi.essai, true);
+    assert.equal(envoi.heure, '2026-12-05T13:30:00+01:00'); // 12:00Z + 30 min, à l'heure de Paris
+
+    await planifier(); // une vraie sortie planifiée n'empêche pas un essai
+    const avec = await s.requete('POST', '/api/admin/jeu/essai', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA, date: HIVER.date, heure: HIVER.heure } });
+    envoi = JSON.parse(dispatches()[1].corps).client_payload;
+    assert.equal(envoi.heure, HIVER.paris);
+    assert.equal(envoi.essai, true);
+    jeu.terminer('success');
+    const e = (await etat()).json;
+    assert.equal(e.essais[0].id, avec.json.publication.id);
+    assert.equal(e.essais[0].statut, 'publie');
+    assert.match(e.essais[0].compte_rendu, /rien n'a été publié/);
+    assert.equal(e.active.statut, 'planifie', 'la vraie sortie reste planifiée');
+  });
+
+  test('brouillon : gardé, remplacé, effacé à la planification', async () => {
+    await s.requete('PUT', '/api/admin/jeu/brouillon', { jeton: jt(), corps: { version: 'v0.9', pr: '123' } });
+    let e = (await s.requete('PUT', '/api/admin/jeu/brouillon', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA, date: HIVER.date, heure: HIVER.heure } })).json;
+    assert.equal(e.brouillon.statut, 'brouillon');
+    assert.equal(e.brouillon.heure, HIVER.paris);
+    await planifier();
+    e = (await etat()).json;
+    assert.equal(e.brouillon, null);
+  });
+
+  test('liaison avec la bascule programmée de l\'accueil : même minute exigée, écart signalé', async () => {
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
+    let e = (await etat()).json;
+    assert.deepEqual(e.site, [{ source: 'accueil', libelle: 'Accueil du site : passage à la version v2', le: HIVER.paris }]);
+    assert.equal((await planifier({ date: HIVER.date, heure: '19:01' }, { liaison: 'accueil' })).statut, 409);
+    const r = await planifier(HIVER, { liaison: 'accueil' });
+    assert.equal(r.statut, 201);
+    e = (await etat()).json;
+    assert.equal(e.active.liaison.alignee, true);
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T19:30:00+01:00' } });
+    e = (await etat()).json;
+    assert.equal(e.active.liaison.alignee, false);
+    assert.equal(e.active.liaison.actuelle, '2026-12-05T19:30:00+01:00');
+  });
+
+  test('aucun secret dans les réponses ni dans le journal', async () => {
+    const r = [];
+    r.push(await etat());
+    r.push(await s.requete('GET', `/api/admin/jeu/pr/${PR}`, { jeton: jt() }));
+    r.push(await planifier());
+    r.push(await s.requete('POST', '/api/admin/jeu/essai', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA } }));
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    r.push(await tache());
+    jeu.panne = 1;
+    r.push(await etat());
+    for (const x of r) {
+      assert.ok(!x.texte.includes(JETON_JEU), 'jeton du jeu renvoyé');
+      assert.ok(!x.texte.includes(JETON_SITE));
+      assert.ok(!/github_pat_/.test(x.texte));
+    }
+    const journal = s.lignes.join('\n');
+    assert.ok(journal.includes('Publication du jeu : demande envoyée'));
+    assert.ok(!journal.includes(JETON_JEU) && !/github_pat_/.test(journal));
+  });
+});
+
+describe('sans jeton du jeu', () => {
+  beforeEach(() => preparer({ env: { GITHUB_JETON_JEU: '' } }));
+  afterEach(() => s.fermer());
+
+  test('« jeton absent » : lecture sans erreur, rien n\'est envoyé', async () => {
+    const e = await etat();
+    assert.equal(e.statut, 200);
+    assert.equal(e.json.configure, false);
+    const p = await planifier();
+    assert.equal(p.statut, 503);
+    assert.match(p.json.erreur, /Jeton absent/);
+    assert.equal((await s.requete('POST', '/api/admin/jeu/essai', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA } })).statut, 503);
+    assert.deepEqual((await tache()).json, { configure: false, envoyees: 0, suivies: 0 });
+    assert.equal(jeu.appels.length, 0);
+  });
+});
+
+describe('origine', () => {
+  beforeEach(() => preparer());
+  afterEach(() => s.fermer());
+  test('depuis le site : CORS accepté', async () => {
+    const r = await s.requete('GET', '/api/admin/jeu', { jeton: jt(), origine: ORIGINE });
+    assert.equal(r.statut, 200);
+    assert.equal(r.entetes.get('Access-Control-Allow-Origin'), ORIGINE);
+  });
+});
+
+describe('configuration', () => {
+  test('en production, les clés OIDC sont toujours celles de Google ; le jeton du jeu est masqué dans le journal', () => {
+    const prod = lireConfig({ NODE_ENV: 'production', TACHE_CLES_URL: 'http://127.0.0.1:1/cles', GITHUB_JETON_JEU: JETON_JEU });
+    assert.equal(prod.clesTache, ADRESSE_CLES_GOOGLE);
+    assert.equal(prod.audienceTache, ADRESSE_SERVICE);
+    assert.equal(prod.compteTache, COMPTE_TACHE);
+    assert.ok(valeursSecretes(prod).includes(JETON_JEU));
+    assert.equal(lireConfig({ NODE_ENV: 'test', TACHE_CLES_URL: 'http://127.0.0.1:1/cles' }).clesTache, 'http://127.0.0.1:1/cles');
+  });
+});

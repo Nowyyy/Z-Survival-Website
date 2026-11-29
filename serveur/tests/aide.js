@@ -30,7 +30,7 @@ export const ORIGINE_ANCIENNE = 'https://nowyyy.github.io';
 // Lot 3c : par défaut, aucun appel réseau vers Discord ni vers le site pendant les tests (un appel imprévu échoue).
 const sansReseau = async () => { throw new Error('appel réseau imprévu pendant les tests'); };
 
-export async function fabriquer({ env = {}, fetchGithub, fetchAnnonce = sansReseau } = {}) {
+export async function fabriquer({ env = {}, fetchGithub, fetchAnnonce = sansReseau, fetchJeu = sansReseau, verifierOidc } = {}) {
   const dossier = await mkdtemp(path.join(tmpdir(), 'zs-serveur-test-'));
   const config = lireConfig({
     NODE_ENV: 'test',
@@ -44,7 +44,11 @@ export async function fabriquer({ env = {}, fetchGithub, fetchAnnonce = sansRese
   const journal = creerJournal({ secrets: valeursSecretes(config), ecrire: (l) => lignes.push(l) });
   const db = ouvrirBase(config);
   const horloge = { t: Date.parse('2026-11-15T12:00:00Z') };
-  const app = creerApp({ config, db, journal, maintenant: () => horloge.t, fetchAnnonce, ...(fetchGithub ? { fetchGithub } : {}) });
+  // Lot publication-jeu : dépôt du jeu simulé (fetchJeu) et vérification OIDC de la tâche planifiée (clés de test) ; sans eux, aucun appel réseau.
+  const app = creerApp({
+    config, db, journal, maintenant: () => horloge.t, fetchAnnonce, fetchJeu, ...(fetchGithub ? { fetchGithub } : {}),
+    verifierOidc: verifierOidc ?? (async () => { throw new Error('vérification OIDC non prévue dans ce test'); }),
+  });
   await app.preparer();
 
   let numeroIp = 0;

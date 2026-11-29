@@ -4,7 +4,7 @@
 // - une copie exacte de ce que publie .github/workflows/pages.yml, servie sous /Z-Survival-Website/ (outils/copie-publiee.mjs) ;
 // - brancher(page) : dans Playwright, les appels vers l'adresse de js/config.js (…run.app) partent vers ce serveur local.
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,9 @@ import { servirCopiePubliee } from '../copie-publiee.mjs';
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { ADRESSE_SERVEUR } = await import(pathToFileURL(join(RACINE, 'js', 'config.js')).href);
 const { calculerEmpreinte } = await import(pathToFileURL(join(RACINE, 'serveur', 'src', 'mot-de-passe.js')).href);
+// Lot publication-jeu : double local du mécanisme « Publication » du jeu (le même que les tests du serveur) et clés OIDC du banc.
+const { jeuSimule } = await import(pathToFileURL(join(RACINE, 'serveur', 'tests', 'jeu-simule.js')).href);
+const { ADRESSE_SERVICE, COMPTE_TACHE } = await import(pathToFileURL(join(RACINE, 'serveur', 'src', 'config.js')).href);
 
 const libre = () => new Promise((ok) => {
   const s = createServer();
@@ -23,13 +26,23 @@ const libre = () => new Promise((ok) => {
 
 /** Fausse API GitHub (contents) : listage de img/actus, lecture (sha), PUT → écrit le fichier dans dossierSite (comme GitHub Pages le
  *  republierait), DELETE → l'efface. etat.commits : écritures ; etat.suppressions : suppressions. */
-async function fausseApiGithub(dossierSite, jeton) {
+async function fausseApiGithub(dossierSite, jeton, { jeu = null, jwks = null } = {}) {
   const etat = { commits: [], suppressions: [], refus: false, fichiers: new Map() };
   const json = (res, statut, corps) => { res.writeHead(statut, { 'content-type': 'application/json' }); res.end(JSON.stringify(corps)); };
   const serveur = createServer((req, res) => {
     let corps = '';
     req.on('data', (d) => { corps += d; });
-    req.on('end', () => {
+    req.on('end', async () => {
+      // Lot publication-jeu : clés « de Google » du banc (vérification OIDC de la tâche) et dépôt du jeu (double du mécanisme).
+      if (jwks && req.url === '/cles-google') { json(res, 200, jwks); return; }
+      if (jeu && req.url.startsWith('/repos/Nowyyy/Z-Survival/')) {
+        try {
+          const r = await jeu.fetch(`http://banc${req.url}`, { method: req.method, headers: { Authorization: req.headers.authorization }, body: corps || undefined });
+          res.writeHead(r.status, { 'content-type': 'application/json' });
+          res.end(Buffer.from(await r.arrayBuffer()));
+        } catch { req.socket.destroy(); } // « coupure » du double : connexion fermée sans réponse
+        return;
+      }
       const m = /^\/repos\/([^/]+)\/([^/]+)\/contents\/(.+?)(?:\?.*)?$/.exec(req.url);
       if (!m || req.headers.authorization !== `Bearer ${jeton}` || etat.refus) { json(res, 401, { message: 'Bad credentials' }); return; }
       const chemin = decodeURIComponent(m[3]);
@@ -77,13 +90,18 @@ async function fausseApiGithub(dossierSite, jeton) {
   return { etat, adresse: `http://127.0.0.1:${serveur.address().port}`, fermer: () => serveur.close() };
 }
 
-export async function demarrerBanc({ avecJetonGithub = true, journal = false } = {}) {
+export async function demarrerBanc({ avecJetonGithub = true, journal = false, avecJeu = false, prsJeu = {} } = {}) {
   const copie = await servirCopiePubliee();
   const dossierBase = mkdtempSync(join(tmpdir(), 'zs-banc-'));
   const identifiant = `admin-${randomBytes(4).toString('hex')}`;
   const motDePasse = randomBytes(15).toString('base64url');
   const jetonGithub = `test_${randomBytes(16).toString('hex')}`;
-  const github = await fausseApiGithub(copie.dossier, jetonGithub);
+  // Lot publication-jeu (avecJeu) : jeton du jeu tiré au hasard, double du mécanisme (avance « auto », horloge réelle), clés OIDC du banc.
+  const jetonJeu = `github_pat_${randomBytes(30).toString('hex')}`;
+  const jeu = avecJeu ? jeuSimule({ jeton: jetonJeu, avance: 'auto', prs: prsJeu }) : null;
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'banc', alg: 'RS256', use: 'sig' }] };
+  const github = await fausseApiGithub(copie.dossier, jetonGithub, { jeu, jwks });
   const port = await libre();
   const env = {
     PATH: process.env.PATH,
@@ -95,6 +113,8 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false } =
     CLE_SESSION: randomBytes(32).toString('base64'),
     GITHUB_API: github.adresse,
     ...(avecJetonGithub ? { GITHUB_JETON_IMAGES: jetonGithub } : {}),
+    ...(avecJeu ? { GITHUB_JETON_JEU: jetonJeu } : {}),
+    TACHE_CLES_URL: `${github.adresse}/cles-google`,
   };
   const journalServeur = [];
   const processus = spawn(process.execPath, ['src/index.js'], { cwd: join(RACINE, 'serveur'), env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -148,6 +168,16 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false } =
     return r.json?.jeton;
   }
 
+  /** Passage de la tâche Cloud Scheduler simulée : jeton OIDC signé par les clés du banc (bonne audience et bon compte). */
+  async function tache(charge = {}) {
+    const t = Math.floor(Date.now() / 1000);
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const debut = `${b64({ alg: 'RS256', kid: 'banc', typ: 'JWT' })}.${b64({ iss: 'https://accounts.google.com', aud: ADRESSE_SERVICE, email: COMPTE_TACHE, email_verified: true, iat: t, exp: t + 3600, ...charge })}`;
+    const jeton = `${debut}.${sign('RSA-SHA256', Buffer.from(debut), privateKey).toString('base64url')}`;
+    const r = await fetch(`${local}/api/tache/publication-jeu`, { method: 'POST', headers: { Authorization: `Bearer ${jeton}` } });
+    return { statut: r.status, json: await r.json().catch(() => null) };
+  }
+
   function fermer() {
     processus.kill('SIGTERM');
     github.fermer();
@@ -157,8 +187,8 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false } =
 
   return {
     base: copie.base, dossierSite: copie.dossier, commande: copie.commande, local, ADRESSE_SERVEUR,
-    identifiant, motDePasse, jetonGithub, github: github.etat, journalServeur, secrets: [motDePasse, env.CLE_SESSION, env.ADMIN_EMPREINTE, jetonGithub],
-    brancher, api, connecter, fermer,
+    identifiant, motDePasse, jetonGithub, github: github.etat, journalServeur, secrets: [motDePasse, env.CLE_SESSION, env.ADMIN_EMPREINTE, jetonGithub, jetonJeu],
+    jeu, jetonJeu, brancher, api, connecter, tache, fermer,
   };
 }
 
