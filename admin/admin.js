@@ -1668,17 +1668,24 @@ $('armes-enregistrer').addEventListener('click', async () => {
   }
 });
 
-// ---------- Accueil du site (lot 5b) : ancien (v1) ou nouvel accueil (v2), tout de suite ou à une date programmée ----------
-// Réglage de contenus/accueil.json (lu et réécrit dans le dépôt par le serveur, GET/PUT /api/admin/accueil) : version active, bascule
-// programmée (version visée, date ISO 8601 à l'heure de Paris avec son décalage). Aperçu sur CET appareil : indicateur dans localStorage
-// (CLE_APERCU de js/accueil-boucle.js, 2 heures au plus), lu par le site (js/accueil-version.js). Vidéos v2 : table VERSIONS_ACCUEIL.
+// ---------- Accueil du site (lot 5b) : une fiche par version (v1, v2, puis chaque nouvelle), montrée tout de suite ou à une date programmée ----------
+// Versions : la table VERSIONS_ACCUEIL de js/accueil-boucle.js (titre, description, vidéos) ; une version ajoutée au site apparaît ici
+// toute seule. Réglage de contenus/accueil.json (lu et réécrit dans le dépôt par le serveur, GET/PUT /api/admin/accueil) : version active,
+// changement programmé (version visée, date ISO 8601 à l'heure de Paris avec son décalage). Aperçu sur CET appareil : indicateur dans
+// localStorage (CLE_APERCU, 2 heures au plus), lu par le site (js/accueil-version.js).
 
-const NOMS_ACCUEIL = { v1: 'Ancien accueil (v1, la vidéo d’origine)', v2: 'Nouvel accueil (v2)' };
 const FUSEAU_ACCUEIL = 'Europe/Paris';
 const CONSEIL_AVANCE_MS = 15 * 60 * 1000;
 let accueilEtat = null; // dernier réglage lu ou enregistré (réponse du serveur)
-let referenceAccueil = JSON.stringify({ date: '', heure: '' });
-let formatVideoAccueil = 'portrait';
+let referenceAccueil = JSON.stringify({ cible: '', date: '', heure: '' });
+
+/** Versions proposées : celles de la table du site, connues du serveur (s'il a répondu sa liste), la plus récente en premier. */
+function versionsAccueil() {
+  const connues = Array.isArray(accueilEtat?.versions) ? accueilEtat.versions : Object.keys(VERSIONS_ACCUEIL);
+  const num = (v) => Number(v.slice(1));
+  return Object.keys(VERSIONS_ACCUEIL).filter((v) => connues.includes(v)).sort((a, b) => num(b) - num(a));
+}
+const titreVersion = (v) => `${v} · ${VERSIONS_ACCUEIL[v]?.titre ?? 'version inconnue'}`;
 
 /** Décalage de l'heure de Paris sur l'heure universelle à l'instant ms, en minutes (même calcul que serveur/src/accueil.js). */
 function decalageParis(ms) {
@@ -1709,14 +1716,26 @@ function parisVersMs(date, heure) {
 const quandParis = (ms) => `le ${new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU_ACCUEIL, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(ms)}`
   + ` à ${new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU_ACCUEIL, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)} (heure de Paris)`;
 
-function lireProgrammation() { return { date: $('accueil-date').value, heure: $('accueil-heure').value }; }
-function accueilModifie() { return !ecrans.accueil.hidden && JSON.stringify(lireProgrammation()) !== referenceAccueil; }
+function lireProgrammation() { return { cible: $('accueil-cible').value, date: $('accueil-date').value, heure: $('accueil-heure').value }; }
+function accueilModifie() {
+  if (ecrans.accueil.hidden) return false;
+  const f = lireProgrammation();
+  const r = JSON.parse(referenceAccueil);
+  return f.date !== r.date || f.heure !== r.heure || ((f.date || f.heure) && f.cible !== r.cible);
+}
+/** Remplit « Programmer un changement » : versions proposées (toutes sauf celle affichée), et la programmation en attente s'il y en a une. */
 function remplirProgrammation(bascule) {
+  const affichee = accueilEtat?.versionAffichee;
+  const choix = versionsAccueil().filter((v) => v !== affichee);
+  const select = $('accueil-cible');
+  select.replaceChildren(...choix.map((v) => { const o = document.createElement('option'); o.value = v; o.textContent = titreVersion(v); return o; }));
   const ms = bascule ? Date.parse(bascule.le) : NaN;
   const iso = Number.isFinite(ms) ? isoParis(ms) : '';
+  if (bascule && choix.includes(bascule.version)) select.value = bascule.version;
   $('accueil-date').value = iso.slice(0, 10);
   $('accueil-heure').value = iso.slice(11, 16);
   $('accueil-date').min = isoParis(Date.now()).slice(0, 10);
+  $('accueil-carte-programmer').hidden = choix.length === 0;
   referenceAccueil = JSON.stringify(lireProgrammation());
 }
 
@@ -1732,13 +1751,14 @@ function rendreApercuAccueil() {
   const a = lireApercuAccueil();
   const fin = a ? new Date(a.jusqua).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
   $('accueil-apercu-etat').textContent = a
-    ? `Aperçu en cours sur cet appareil jusqu’à ${fin} : le site y montre le nouvel accueil.`
-    : 'Aucun aperçu sur cet appareil : le site y montre ce que voit le public.';
+    ? `Aperçu en cours sur cet appareil jusqu’à ${fin} : le site y montre ${titreVersion(a.version)}.`
+    : 'Aucun aperçu sur cet appareil : le site y montre ce que voit le public. Touchez « Voir sur cet appareil » sous une version.';
   $('accueil-apercu-arreter').hidden = !a;
+  document.querySelectorAll('.admin-accueil-fiche').forEach((f) => { f.querySelector('[data-repere="apercu"]').hidden = a?.version !== f.dataset.version; });
 }
 
 function rendreRecapAccueil() {
-  const { date, heure } = lireProgrammation();
+  const { cible, date, heure } = lireProgrammation();
   const r = $('accueil-recap');
   const ms = parisVersMs(date, heure);
   let texte;
@@ -1747,55 +1767,139 @@ function rendreRecapAccueil() {
   else if (!Number.isFinite(ms)) { texte = 'Cette heure n’existe pas ce jour-là (passage à l’heure d’été) : choisissez-en une autre.'; probleme = true; }
   else if (ms <= Date.now()) { texte = 'Cette date est déjà passée : choisissez une date et une heure à venir.'; probleme = true; }
   else {
-    texte = `Le nouvel accueil apparaîtra ${quandParis(ms)}.`;
+    texte = `L’accueil « ${titreVersion(cible)} » apparaîtra ${quandParis(ms)}.`;
     if (ms - Date.now() < CONSEIL_AVANCE_MS) texte += ' Moins de 15 minutes d’avance : il risque d’apparaître avec un peu de retard.';
   }
   r.textContent = texte;
   if (probleme) r.dataset.probleme = ''; else delete r.dataset.probleme;
 }
 
+// Une fiche par version : titre, repères (au public, programmée, aperçu), description, vidéo (téléphone / ordinateur, chargée seulement à
+// l'ouverture de « Regarder la vidéo »), et les actions.
+function boutonAccueil(texte, action, { principal = false } = {}) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = principal ? 'bouton bouton-principal' : 'admin-bouton';
+  b.dataset.action = action;
+  b.textContent = texte;
+  return b;
+}
+function reperesFiche() {
+  const l = document.createElement('div');
+  l.className = 'admin-accueil-reperes';
+  for (const [cle, texte] of [['public', 'Montrée au public'], ['programme', 'Programmée'], ['apercu', 'Aperçu sur cet appareil']]) {
+    const s = document.createElement('span');
+    s.className = 'admin-statut';
+    s.dataset.repere = cle;
+    s.dataset.statut = cle === 'public' ? 'publie' : 'brouillon';
+    s.textContent = texte;
+    s.hidden = true;
+    l.append(s);
+  }
+  return l;
+}
+function ficheVersion(v) {
+  const d = VERSIONS_ACCUEIL[v];
+  const li = document.createElement('li');
+  li.className = 'admin-accueil-fiche';
+  li.dataset.version = v;
+  const tete = document.createElement('div');
+  tete.className = 'admin-accueil-fiche-tete';
+  const cle = document.createElement('span');
+  cle.className = 'admin-accueil-fiche-cle';
+  cle.textContent = v;
+  const titre = document.createElement('h3');
+  titre.className = 'admin-accueil-fiche-titre';
+  titre.textContent = d.titre ?? v;
+  tete.append(cle, titre);
+  const description = document.createElement('p');
+  description.className = 'admin-aide';
+  description.textContent = d.description ?? '';
+
+  const details = document.createElement('details');
+  const resume = document.createElement('summary');
+  resume.textContent = 'Regarder la vidéo';
+  const onglets = document.createElement('div');
+  onglets.className = 'admin-onglets';
+  onglets.setAttribute('role', 'group');
+  onglets.setAttribute('aria-label', `Format de la vidéo ${v}`);
+  const lecteur = document.createElement('div');
+  lecteur.className = 'admin-accueil-lecteur';
+  const video = document.createElement('video');
+  Object.assign(video, { controls: true, muted: true, loop: true, playsInline: true, preload: 'none', disablePictureInPicture: true });
+  lecteur.append(video);
+  const poser = (forme) => {
+    const lisait = !video.paused;
+    lecteur.dataset.format = forme;
+    video.poster = `../${d.videos[forme].affiche}`;
+    video.src = `../${d.videos[forme].mp4}`;
+    onglets.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.forme === forme)));
+    if (lisait) video.play().catch(() => {});
+  };
+  for (const [forme, texte] of [['portrait', 'Téléphone'], ['paysage', 'Ordinateur']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'admin-onglet';
+    b.dataset.forme = forme;
+    b.textContent = texte;
+    b.setAttribute('aria-pressed', String(forme === 'portrait'));
+    b.addEventListener('click', () => poser(forme));
+    onglets.append(b);
+  }
+  details.append(resume, onglets, lecteur);
+  details.addEventListener('toggle', () => {
+    if (details.open && !video.getAttribute('src')) poser('portrait'); // rien n'est demandé avant l'ouverture
+    if (!details.open) video.pause();
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'admin-actions';
+  actions.append(
+    boutonAccueil('Voir sur cet appareil ↗', 'apercu'),
+    boutonAccueil('Montrer au public maintenant', 'afficher', { principal: true }),
+    boutonAccueil('Programmer…', 'programmer'),
+  );
+  li.append(tete, reperesFiche(), description, details, actions);
+  return li;
+}
+function construireFiches() {
+  const liste = $('accueil-versions');
+  const voulues = versionsAccueil();
+  if (JSON.stringify([...liste.children].map((li) => li.dataset.version)) !== JSON.stringify(voulues)) liste.replaceChildren(...voulues.map(ficheVersion));
+}
+
 function rendreAccueil() {
   const e = accueilEtat;
-  const v = e.versionAffichee === 'v2' ? 'v2' : 'v1';
-  $('accueil-version').textContent = NOMS_ACCUEIL[v];
+  const v = VERSIONS_ACCUEIL[e.versionAffichee] ? e.versionAffichee : 'v1';
+  $('accueil-version').textContent = titreVersion(v);
   $('accueil-version').dataset.version = v;
   const faite = e.basculeFaite ? Date.parse(e.basculeFaite.le) : NaN;
   $('accueil-detail').textContent = Number.isFinite(faite)
-    ? `Affiché depuis l’activation programmée ${quandParis(faite)}.`
-    : v === 'v1' ? 'Les visiteurs voient la vidéo d’origine de l’accueil.' : 'Les visiteurs voient le nouvel accueil.';
+    ? `Montrée depuis le changement programmé ${quandParis(faite)}.`
+    : VERSIONS_ACCUEIL[v].description;
   const prevu = e.bascule ? Date.parse(e.bascule.le) : NaN;
   $('accueil-programme').hidden = !Number.isFinite(prevu);
-  if (Number.isFinite(prevu)) {
-    $('accueil-programme').textContent = `Programmé : ${e.bascule.version === 'v2' ? 'le nouvel accueil' : 'l’ancien accueil'} apparaîtra ${quandParis(prevu)}.`;
-  }
+  if (Number.isFinite(prevu)) $('accueil-programme').textContent = `Programmé : l’accueil « ${titreVersion(e.bascule.version)} » apparaîtra ${quandParis(prevu)}.`;
+  $('accueil-annuler-programmation').hidden = !Number.isFinite(prevu);
   $('accueil-illisible').hidden = !e.illisible;
   const s = $('accueil-statut');
   s.dataset.statut = 'publie';
   s.textContent = `Public : ${v}`;
-  $('accueil-carte-activer').hidden = v === 'v2';
-  $('accueil-carte-programmer').hidden = v === 'v2';
-  $('accueil-carte-revenir').hidden = v === 'v1';
-  $('accueil-annuler-programmation').hidden = !Number.isFinite(prevu);
-  $('accueil-programmer').textContent = Number.isFinite(prevu) ? 'Modifier la programmation' : 'Programmer l’activation';
+  construireFiches();
+  for (const f of document.querySelectorAll('.admin-accueil-fiche')) {
+    const cle = f.dataset.version;
+    const publique = cle === v;
+    if (publique) f.dataset.publique = ''; else delete f.dataset.publique;
+    f.querySelector('[data-repere="public"]').hidden = !publique;
+    f.querySelector('[data-repere="programme"]').hidden = !(Number.isFinite(prevu) && e.bascule.version === cle);
+    if (Number.isFinite(prevu) && e.bascule.version === cle) f.querySelector('[data-repere="programme"]').textContent = `Programmée ${quandParis(prevu)}`;
+    f.querySelector('[data-action="afficher"]').hidden = publique;
+    f.querySelector('[data-action="programmer"]').hidden = publique;
+  }
+  $('accueil-programmer').textContent = Number.isFinite(prevu) ? 'Modifier la programmation' : 'Programmer';
+  rendreApercuAccueil();
   rendreRecapAccueil();
 }
-
-// Lecteur des vidéos v2 dans la page (format téléphone ou ordinateur, au choix). Source posée seulement à l'ouverture de l'écran ;
-// preload="none" : la vidéo n'est téléchargée qu'à la lecture.
-function poserVideoAccueil() {
-  const v = VERSIONS_ACCUEIL.v2.videos[formatVideoAccueil];
-  const video = $('accueil-video');
-  $('accueil-lecteur').dataset.format = formatVideoAccueil;
-  document.querySelectorAll('[data-accueil-format]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.accueilFormat === formatVideoAccueil)));
-  const lisait = !video.paused;
-  video.poster = `../${v.affiche}`;
-  video.src = `../${v.mp4}`;
-  if (lisait) video.play().catch(() => {});
-}
-document.querySelectorAll('[data-accueil-format]').forEach((b) => b.addEventListener('click', () => {
-  formatVideoAccueil = b.dataset.accueilFormat;
-  poserVideoAccueil();
-}));
 
 async function ouvrirAccueil({ garde = null } = {}) {
   let lu;
@@ -1807,12 +1911,14 @@ async function ouvrirAccueil({ garde = null } = {}) {
   }
   accueilEtat = lu;
   remplirProgrammation(lu.bascule);
-  if (garde) { $('accueil-date').value = garde.date; $('accueil-heure').value = garde.heure; } // date gardée pendant une expiration de session
+  if (garde) { // choix gardé pendant une expiration de session
+    if ([...$('accueil-cible').options].some((o) => o.value === garde.cible)) $('accueil-cible').value = garde.cible;
+    $('accueil-date').value = garde.date;
+    $('accueil-heure').value = garde.heure;
+  }
   erreurDans('erreur-accueil', null);
   montrerEcran('accueil');
-  poserVideoAccueil();
   rendreAccueil();
-  rendreApercuAccueil();
 }
 
 /** Enregistre un réglage (corps sans sha) ; message annoncé en cas de réussite. */
@@ -1839,61 +1945,68 @@ async function enregistrerAccueil(corps, message, bouton) {
   }
 }
 
-$('ouvrir-accueil').addEventListener('click', () => ouvrirAccueil().catch(() => {}));
-$('accueil-retour').addEventListener('click', () => {
-  if (accueilModifie() && !window.confirm('La date choisie n’est pas enregistrée. Quitter quand même ?')) return;
-  referenceAccueil = JSON.stringify(lireProgrammation());
-  $('accueil-video').pause();
-  afficherListe();
-});
-['accueil-date', 'accueil-heure'].forEach((id) => $(id).addEventListener('input', rendreRecapAccueil));
-window.addEventListener('focus', () => { if (!ecrans.accueil.hidden) { rendreApercuAccueil(); rendreRecapAccueil(); } });
-
-$('accueil-apercu-voir').addEventListener('click', () => {
+function apercuSur(version) {
   const jusqua = Math.min(Date.now() + DUREE_APERCU_MAX_MS, session?.fin ?? Infinity);
   try {
-    window.localStorage.setItem(CLE_APERCU, JSON.stringify({ version: 'v2', jusqua }));
+    window.localStorage.setItem(CLE_APERCU, JSON.stringify({ version, jusqua }));
   } catch {
     erreurDans('erreur-accueil', 'Ce navigateur refuse d’enregistrer l’aperçu (navigation privée ?) : ouvrez l’admin dans une fenêtre normale.');
     return;
   }
   rendreApercuAccueil();
   window.open('../', '_blank', 'noopener');
+}
+
+$('accueil-versions').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-action]');
+  if (!b) return;
+  const version = b.closest('.admin-accueil-fiche').dataset.version;
+  if (b.dataset.action === 'apercu') apercuSur(version);
+  else if (b.dataset.action === 'afficher') {
+    if (!window.confirm(`Montrer « ${titreVersion(version)} » au public maintenant ?\n\nEn ligne dans une minute environ (les visiteurs déjà venus peuvent voir l’ancien accueil quelques minutes de plus).`)) return;
+    enregistrerAccueil({ versionActive: version, bascule: null },
+      `« ${titreVersion(version)} » est montrée au public : en ligne dans une minute environ. Les visiteurs déjà venus peuvent voir l’ancien accueil quelques minutes de plus.`, b);
+  } else if (b.dataset.action === 'programmer') {
+    $('accueil-cible').value = version;
+    rendreRecapAccueil();
+    $('accueil-carte-programmer').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    $('accueil-date').focus({ preventScroll: true });
+  }
 });
+
+$('ouvrir-accueil').addEventListener('click', () => ouvrirAccueil().catch(() => {}));
+$('accueil-retour').addEventListener('click', () => {
+  if (accueilModifie() && !window.confirm('La date choisie n’est pas enregistrée. Quitter quand même ?')) return;
+  referenceAccueil = JSON.stringify(lireProgrammation());
+  document.querySelectorAll('#accueil-versions video').forEach((v) => v.pause());
+  afficherListe();
+});
+['accueil-cible', 'accueil-date', 'accueil-heure'].forEach((id) => $(id).addEventListener('input', rendreRecapAccueil));
+window.addEventListener('focus', () => { if (!ecrans.accueil.hidden) { rendreApercuAccueil(); rendreRecapAccueil(); } });
+
 $('accueil-apercu-arreter').addEventListener('click', () => {
   try { window.localStorage.removeItem(CLE_APERCU); } catch { /* stockage indisponible : rien à retirer */ }
   rendreApercuAccueil();
   annoncer('Aperçu arrêté : rechargez le site sur cet appareil, il y montre de nouveau ce que voit le public.');
 });
-
-$('accueil-activer').addEventListener('click', (e) => {
-  if (!window.confirm('Activer le nouvel accueil maintenant ?\n\nTous les visiteurs le verront dans une minute environ (ceux déjà venus peuvent voir l’ancien quelques minutes de plus).')) return;
-  enregistrerAccueil({ versionActive: 'v2', bascule: null },
-    'Nouvel accueil activé : en ligne dans une minute environ. Les visiteurs déjà venus peuvent voir l’ancien quelques minutes de plus.', e.currentTarget);
-});
 $('accueil-programmer').addEventListener('click', (e) => {
-  const { date, heure } = lireProgrammation();
+  const { cible, date, heure } = lireProgrammation();
   const ms = parisVersMs(date, heure);
   rendreRecapAccueil();
-  if (!Number.isFinite(ms) || ms <= Date.now()) {
+  if (!cible || !Number.isFinite(ms) || ms <= Date.now()) {
     erreurDans('erreur-accueil', !date || !heure ? 'Choisissez une date et une heure.' : $('accueil-recap').textContent);
     $(!date ? 'accueil-date' : 'accueil-heure').focus();
     return;
   }
   const court = ms - Date.now() < CONSEIL_AVANCE_MS ? '\n\nAttention : moins de 15 minutes d’avance, il risque d’apparaître avec un peu de retard.' : '';
-  if (!window.confirm(`Programmer le nouvel accueil ${quandParis(ms)} ?${court}`)) return;
-  enregistrerAccueil({ versionActive: accueilEtat?.versionActive === 'v2' ? 'v2' : 'v1', bascule: { version: 'v2', le: isoParis(ms) } },
-    `Programmation enregistrée : le nouvel accueil apparaîtra ${quandParis(ms)}.`, e.currentTarget);
+  if (!window.confirm(`Programmer l’accueil « ${titreVersion(cible)} » ${quandParis(ms)} ?${court}`)) return;
+  enregistrerAccueil({ versionActive: accueilEtat?.versionActive ?? 'v1', bascule: { version: cible, le: isoParis(ms) } },
+    `Programmation enregistrée : l’accueil « ${titreVersion(cible)} » apparaîtra ${quandParis(ms)}.`, e.currentTarget);
 });
 $('accueil-annuler-programmation').addEventListener('click', (e) => {
-  if (!window.confirm('Annuler la programmation ? L’ancien accueil restera affiché.')) return;
-  enregistrerAccueil({ versionActive: accueilEtat?.versionActive === 'v2' ? 'v2' : 'v1', bascule: null },
-    'Programmation annulée : l’ancien accueil reste affiché.', e.currentTarget);
-});
-$('accueil-revenir').addEventListener('click', (e) => {
-  if (!window.confirm('Revenir à l’ancien accueil ?\n\nLes visiteurs retrouveront la vidéo d’origine dans une minute environ.')) return;
-  enregistrerAccueil({ versionActive: 'v1', bascule: null },
-    'Retour à l’ancien accueil : en ligne dans une minute environ.', e.currentTarget);
+  if (!window.confirm(`Annuler la programmation ? « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » restera montrée au public.`)) return;
+  enregistrerAccueil({ versionActive: accueilEtat?.versionActive ?? 'v1', bascule: null },
+    `Programmation annulée : « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » reste montrée au public.`, e.currentTarget);
 });
 
 // ---------- Démarrage ----------

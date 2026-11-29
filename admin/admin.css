@@ -135,6 +135,7 @@ body.admin {
 .admin input[type="datetime-local"],
 .admin input[type="date"],
 .admin input[type="time"],
+.admin select,
 .admin textarea {
   width: 100%;
   min-height: var(--touch-target);
@@ -558,3 +559,31 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
 .admin-accueil-recap[data-probleme] { color: var(--color-action-text); }
 #ecran-accueil .admin-carte { display: flex; flex-direction: column; gap: 10px; }
 #ecran-accueil .admin-carte > .admin-barre { flex-wrap: wrap; gap: 8px; }
+
+/* Lot 5b, retour du propriétaire : une fiche par version de l'accueil (v1, v2, puis les suivantes). */
+.admin-accueil-titre-versions { margin-top: 8px; }
+.admin-accueil-versions { display: flex; flex-direction: column; gap: 12px; }
+.admin-accueil-fiche { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--color-surface-raised); border-radius: var(--radius-md); background: var(--color-surface); }
+.admin-accueil-fiche[data-publique] { border-color: var(--color-action); }
+.admin-accueil-fiche-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.admin-accueil-fiche-cle { font-family: var(--font-label); font-size: 1.1rem; color: var(--color-action-text); }
+.admin-accueil-fiche-titre { font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
+.admin-accueil-reperes { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-accueil-fiche p { line-height: 1.4; }
+.admin-accueil-fiche details > summary {
+  display: flex; align-items: center; min-height: var(--touch-target); cursor: pointer; font-weight: 700; color: var(--color-text);
+}
+.admin-accueil-fiche .admin-accueil-lecteur { margin: 4px 0 0; }
+.admin select { appearance: auto; }
+/* Écran « Accueil » : les boutons restent dans leur carte ou leur fiche (pas de barre collée en bas : il y en a une par version). */
+#ecran-accueil .admin-actions {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  backdrop-filter: none;
+}
+#ecran-accueil .admin-actions > * { flex: 1 1 12rem; }
