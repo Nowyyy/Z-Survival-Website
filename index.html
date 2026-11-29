@@ -87,6 +87,19 @@
     // modules) si la page s'ouvre sur l'accueil, sans « réduire les animations », et seulement à la première visite de la session
     // (?intro=1 la force) : js/accueil-entree.js, css/accueil.css. Une adresse d'article (#actu/<slug>, lot 3b) ouvre sur Actualités.
     document.documentElement.classList.add('js');
+    // Lot 5b : version de l'accueil (v1 ou v2, js/accueil-version.js). Le réglage public est demandé dès maintenant (hors cache du
+    // navigateur), en même temps que l'affiche ; l'affiche reste cachée (accueil-attente) jusqu'à la décision. Filet : au bout de 3 s sans
+    // décision (module qui ne tourne pas), affiche v1 montrée et v1 gardée. Aucun paramètre d'adresse ne change la version.
+    document.documentElement.classList.add('accueil-attente');
+    try {
+      window.__zsReglageAccueil = fetch('contenus/accueil.json', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+    } catch (e) { /* sans fetch : v1 */ }
+    setTimeout(function () {
+      var h = document.documentElement;
+      if (h.classList.contains('accueil-attente') && !h.dataset.accueil) { h.dataset.accueil = 'v1'; h.classList.remove('accueil-attente'); }
+    }, 3000);
     try {
       var cle = 'z-survival-site.entree';
       var forcee = /[?&]intro=1(&|$)/.test(location.search);
@@ -104,6 +117,7 @@
   <link rel="stylesheet" href="css/accueil.css">
   <link rel="stylesheet" href="css/accueil-chute-z.css">
   <link rel="stylesheet" href="css/actualites.css">
+  <script type="module" src="js/accueil-version.js"></script>
   <script type="module" src="js/site.js"></script>
   <script type="module" src="js/musique.js"></script>
 </head>

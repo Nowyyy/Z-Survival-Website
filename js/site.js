@@ -7,6 +7,7 @@ import { ARMES, SECTION_ARMES_ACTIVE } from './donnees.js';
 import { poserLogo } from './logo.js';
 import { installerTir, suivreVideo } from './accueil-tir.js';
 import { installerVideo } from './accueil-video.js';
+import { versionAccueil } from './accueil-version.js';
 import { lancerEntree } from './accueil-entree.js';
 import { taperAccroche } from './accueil-accroche.js';
 import { construireBandeau } from './accueil-bandeau.js';
@@ -428,10 +429,11 @@ if (slugDepart) ouvrirArticle(slugDepart, { pousser: false });
 let finirAccroche = () => {};
 const entree = lancerEntree(depart <= 0, () => finirAccroche());
 if (entree) finirAccroche = taperAccroche(document.querySelector('.accueil-sous-titre'), 650, 800);
-// Vidéo en boucle de l'accueil (js/accueil-video.js) et tir synchronisé : flash du cadre, coup de feu (js/accueil-tir.js).
+// Vidéo en boucle de l'accueil (js/accueil-video.js) et tir synchronisé : flash du cadre, coup de feu (js/accueil-tir.js), aux instants
+// de la version affichée (v1 ou v2, choisie par js/accueil-version.js avant que la source de la vidéo soit posée ; lot 5b).
 const accueil = document.getElementById('accueil');
 installerTir(accueil);
 const video = installerVideo(accueil.querySelector('.accueil-video'), accueil);
-if (video) suivreVideo(video);
+if (video) versionAccueil.then(({ version }) => suivreVideo(video, version.tirs, version.duree));
 
 document.body.classList.add('est-pret');

@@ -17,9 +17,8 @@ statistiques masquées.
   nouvelle section n'est téléchargé** : ni `js/section-armes.js`, ni `css/section-armes.css`, ni `contenus/armes.json`, ni les images de
   `img/armes/` (le module est chargé par un `import()` dynamique dans `js/site.js`, seulement quand il est demandé). Éteint, `?apercu=armes`
   montre la nouvelle section quand même (https://zsurvival-game.com/?apercu=armes#weapons).
-- **Tout au même endroit** : **https://zsurvival-game.com/scene-v2/apercu.html** (scène v2 de l'accueil, en coulisses) ouvre le site avec
-  `?apercu=armes` et se fait défiler jusqu'à la section Armes ; `scene-v2/apercu.html#weapons` y va directement, `?armes=0` montre la
-  section actuelle.
+- La page `scene-v2/apercu.html` (scène v2 sous le site, avec `?apercu=armes`) a été **retirée au lot 5b** : le nouvel accueil se regarde
+  depuis l'admin (menu « Accueil », `Docs/ref/admin.md`).
 
 > Limite : les images de `img/armes/` et `contenus/armes.json` sont publiés avec le site. Une arme cachée n'est jamais montrée (ni ses
 > images téléchargées) par la page, mais quelqu'un qui ouvre ces fichiers à la main peut lire son nom et sa description.

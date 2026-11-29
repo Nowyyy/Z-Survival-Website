@@ -1,11 +1,11 @@
 // Vérification légère de la scène v2 (lot 5a) et de l'accueil public inchangé. Usage : node scene-v2/outils/verifier.mjs [--sous-dossier]
 // Sert la copie exacte de ce que publie le workflow (outils/copie-publiee.mjs), à la racine (ou sous /Z-Survival-Website/ avec --sous-dossier).
-//  1. scene-v2/index.html (B paysage et portrait), apercu.html, planche.html (375 et 1280 px) : aucune erreur console, aucun fichier manquant,
-//     aucune requête hors du site, noindex ; planche sans défilement horizontal ;
+//  1. scene-v2/index.html (B paysage et portrait) : aucune erreur console, aucun fichier manquant, aucune requête hors du site, noindex
+//     (lot 5b : la planche et l'aperçu sont retirés ; la v2 se regarde depuis l'admin, menu « Accueil ») ;
 //  2. scène v2 : armes (Kar98k, Colt), boucle (image à 8 s = image à 0 s, jonction comme une image voisine), éclairs aux instants des tirs
-//     (TEMPS_TIRS de js/accueil-boucle.js), verrou du Kar98k manœuvré après le tir et revenu avant la fin de la boucle ;
-//  3. accueil public : aucune requête vers scene-v2/ (ni scene/), fichiers du site identiques à origin/main (img/accueil/ compris, empreintes
-//     de img/accueil/fabrication.json), robots.txt interdit /scene-v2/, copie du jeu non retouchée (copier-jeu.mjs --verifier).
+//     (entrée v2 de VERSIONS_ACCUEIL, js/accueil-boucle.js), verrou du Kar98k manœuvré après le tir et revenu avant la fin de la boucle ;
+//  3. accueil public (réglage du dépôt) : aucune requête vers scene-v2/ (ni scene/), vidéo v1 ; scene/ et img/accueil/ identiques à
+//     origin/main (empreintes de img/accueil/fabrication.json), robots.txt interdit /scene-v2/, copie du jeu non retouchée.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -13,7 +13,10 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { servirCopiePubliee, simulerActualites } from '../../outils/copie-publiee.mjs';
-import { DUREE_BOUCLE, IMAGES_PAR_SECONDE, TEMPS_TIR, TEMPS_TIRS } from '../../js/accueil-boucle.js';
+import { IMAGES_PAR_SECONDE, VERSIONS_ACCUEIL } from '../../js/accueil-boucle.js';
+
+const { duree: DUREE_BOUCLE, tirs: TEMPS_TIRS } = VERSIONS_ACCUEIL.v2;
+const TEMPS_TIR = TEMPS_TIRS[TEMPS_TIRS.length - 1]; // personnage 1
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -107,37 +110,6 @@ try {
     await ctx.close();
   }
 
-  // Aperçu sous l'accueil.
-  for (const [viewport, scale] of [[{ width: 390, height: 844 }, 2], [{ width: 1440, height: 900 }, 1]]) {
-    const { ctx, page, erreurs, requetes } = await ouvrir('scene-v2/apercu.html?capture=1&lang=fr', { viewport, scale });
-    await page.waitForFunction(() => window.__apercu?.pret(), null, { timeout: 300000 });
-    const r = await page.evaluate(() => {
-      const site = document.getElementById('site');
-      const d = site?.contentDocument;
-      return { noindex: document.querySelector('meta[name=robots]')?.content, titre: Boolean(d?.querySelector('.accueil-titre, h1')), sceneV2: document.getElementById('scene').src.includes('index.html'), transparent: Boolean(d?.getElementById('apercu-transparent')), video: d?.querySelector('video')?.currentSrc ?? '' };
-    });
-    const n = `aperçu ${viewport.width}×${viewport.height}`;
-    verifier(`${n} : sans erreur ni fichier manquant`, erreurs.length === 0, erreurs.join(' | '));
-    verifier(`${n} : aucune requête hors du site`, dehors(requetes).length === 0, dehors(requetes).join(' '));
-    verifier(`${n} : noindex, accueil du site par-dessus (fond transparent), sans vidéo`, r.noindex === 'noindex, nofollow' && r.titre && r.transparent && r.video === '', JSON.stringify(r));
-    verifier(`${n} : la scène chargée est la v2`, requetes.some((u) => u.includes('/scene-v2/js/armes.js')) && !requetes.some((u) => /\/scene\/(js|jeu)\//.test(u)));
-    await ctx.close();
-  }
-
-  // Planche.
-  for (const largeur of [375, 1280]) {
-    const { ctx, page, erreurs, requetes } = await ouvrir('scene-v2/planche.html', { viewport: { width: largeur, height: 800 } });
-    await page.waitForLoadState('networkidle');
-    await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo(0, y); await new Promise((ok2) => { setTimeout(ok2, 30); }); } });
-    await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20000 }).catch(() => {});
-    const r = await page.evaluate(() => ({ noindex: document.querySelector('meta[name=robots]')?.content, large: document.documentElement.scrollWidth, images: [...document.images].map((i) => i.naturalWidth > 0), historique: document.querySelectorAll('.historique > li').length }));
-    const n = `planche ${largeur} px`;
-    verifier(`${n} : sans erreur ni fichier manquant, images chargées`, erreurs.length === 0 && r.images.every(Boolean), [...erreurs, `${r.images.filter(Boolean).length}/${r.images.length} images`].join(' | '));
-    verifier(`${n} : noindex, aucun défilement horizontal, historique présent`, r.noindex === 'noindex, nofollow' && r.large <= largeur && r.historique >= 1, JSON.stringify({ large: r.large, historique: r.historique }));
-    verifier(`${n} : aucune requête hors du site`, dehors(requetes).length === 0, dehors(requetes).join(' '));
-    await ctx.close();
-  }
-
   // 3. Accueil public : rien de scene-v2/ (ni de scene/).
   for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 }]) {
     const { ctx, page, erreurs, requetes } = await ouvrir('', { viewport });
@@ -147,7 +119,7 @@ try {
     const n = `accueil ${viewport.width}×${viewport.height}`;
     verifier(`${n} : aucune requête vers scene-v2/ ni scene/`, !requetes.some((u) => /\/scene(-v2)?\//.test(u)), requetes.filter((u) => /scene/.test(u)).join(' '));
     verifier(`${n} : aucun lien vers la scène`, liens.length === 0, liens.join(' '));
-    verifier(`${n} : vidéo de l'accueil = fichier v1 de img/accueil/`, requetes.some((u) => /img\/accueil\/accueil-(16x9|9x16)\.(mp4|webp)/.test(u)));
+    verifier(`${n} : vidéo de l'accueil = fichier v1 de img/accueil/, rien de img/accueil-v2/`, requetes.some((u) => /img\/accueil\/accueil-(16x9|9x16)\.(mp4|webp)/.test(u)) && !requetes.some((u) => u.includes('img/accueil-v2/')));
     verifier(`${n} : sans erreur`, erreurs.length === 0, erreurs.join(' | '));
     await ctx.close();
   }
@@ -158,8 +130,8 @@ try {
 
 // Fichiers.
 const git = (...a) => execFileSync('git', ['-C', RACINE, ...a], { encoding: 'utf8' }).trim();
-const diffSite = git('diff', '--name-only', 'origin/main', '--', 'index.html', 'main.html', 'css', 'js', 'img', 'fonts', 'sons', 'musique', 'contenus', 'admin', 'favicon.ico', 'site.webmanifest', 'sitemap.xml', 'scene');
-verifier('fichiers du site et de la v1 (scene/) identiques à origin/main', diffSite === '', diffSite.replace(/\n/g, ' '));
+const diffSite = git('diff', '--name-only', 'origin/main', '--', 'img/accueil', 'scene');
+verifier('v1 (scene/, img/accueil/) identique à origin/main', diffSite === '', diffSite.replace(/\n/g, ' '));
 const fab = JSON.parse(readFileSync(join(RACINE, 'img/accueil/fabrication.json'), 'utf8'));
 const sha = (f) => createHash('sha256').update(readFileSync(join(RACINE, 'img/accueil', f))).digest('hex');
 const listes = Object.entries(fab.fichiers);
@@ -170,7 +142,7 @@ verifier('robots.txt interdit /scene-v2/', /^Disallow: \/scene-v2\/$/m.test(robo
 let copieOk = true;
 try { execFileSync('node', [join(RACINE, 'outils/scene/copier-jeu.mjs'), '--verifier'], { stdio: 'pipe' }); } catch { copieOk = false; }
 verifier('scene-v2/jeu/ conforme à ORIGINE.json (aucun fichier du jeu retouché)', copieOk);
-const pages = ['scene-v2/index.html', 'scene-v2/apercu.html', 'scene-v2/planche.html'];
+const pages = ['scene-v2/index.html'];
 verifier('pages de scene-v2/ en noindex', pages.every((p) => readFileSync(join(RACINE, p), 'utf8').includes('<meta name="robots" content="noindex, nofollow">')));
 const grep = (...a) => { try { return git('grep', ...a); } catch { return ''; } }; // git grep sort en erreur quand rien ne correspond
 const absolus = grep('-nE', `(src|href)="/|url\\(['"]?/|from '/|fetch\\('/`, '--', 'scene-v2/*.html', 'scene-v2/js', 'scene-v2/css').split('\n').filter(Boolean);

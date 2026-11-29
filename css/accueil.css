@@ -38,6 +38,9 @@
   pointer-events: none;
   transition: opacity 300ms linear;
 }
+/* Lot 5b : tant que la version de l'accueil (v1 / v2) n'est pas choisie (js/accueil-version.js), l'affiche reste cachée : jamais l'affiche
+   d'une version remplacée aussitôt par celle de l'autre. L'image se télécharge quand même pendant ce temps (aucun retard en v1). */
+.accueil-attente .accueil-affiche { visibility: hidden; }
 .accueil-video.est-lue { opacity: 1; }
 .accueil-video::-webkit-media-controls,
 .accueil-video::-webkit-media-controls-panel,

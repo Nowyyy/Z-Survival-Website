@@ -1,0 +1,5 @@
+{
+  "_aide": "Version de l'accueil du site, réglée depuis la page d'administration (Pages du site → Accueil). versionActive : \"v1\" (vidéo d'origine) ou \"v2\" (scène v2). bascule : null, ou { \"version\": \"v2\", \"le\": date ISO 8601 avec son décalage, heure de Paris } : passé cet instant, le site affiche cette version. Fichier absent ou illisible : v1. Format : Docs/ref/contenus.md.",
+  "versionActive": "v1",
+  "bascule": null
+}
