@@ -11,7 +11,7 @@ import { jeuSimule } from './jeu-simule.js';
 import { creerVerificateurOidc, ADRESSE_CLES_GOOGLE } from '../src/oidc.js';
 import { parisVersMs, heures } from '../src/publication-jeu.js';
 import { ADRESSE_SERVICE, COMPTE_TACHE, lireConfig, valeursSecretes } from '../src/config.js';
-import { fichierAccueil } from '../src/accueil.js';
+import { fichierAccueil, isoParis } from '../src/accueil.js';
 import { creerJeton } from '../src/jeton.js';
 
 const JETON_JEU = `github_pat_${randomBytes(30).toString('hex')}`;
@@ -38,9 +38,18 @@ function jetonOidc(charge, { cle = privateKey, kid = 'cle-test' } = {}) {
 const TABLE = readFileSync(new URL('../../js/accueil-boucle.js', import.meta.url), 'utf8');
 const shaDe = (t) => createHash('sha1').update(t).digest('hex');
 function siteSimule() {
-  const etat = { contenu: fichierAccueil({ versionActive: 'v1', bascule: null }) };
+  const etat = { contenu: fichierAccueil({ versionActive: 'v1', bascule: null }), commits: [], conflit: 0, panne: false };
   etat.fetch = async (adresse, options = {}) => {
     if (options.headers?.Authorization !== `Bearer ${JETON_SITE}`) return new Response('{}', { status: 401 });
+    if (etat.panne) return new Response('{}', { status: 500 });
+    if ((options.method ?? 'GET') === 'PUT') { // écriture de contenus/accueil.json (sha obligatoire et à jour, comme GitHub)
+      const corps = JSON.parse(options.body);
+      if (etat.conflit > 0) { etat.conflit -= 1; etat.contenu += ' '; } // modifié ailleurs juste avant
+      if (corps.sha !== shaDe(etat.contenu)) return Response.json({ message: 'conflict' }, { status: 409 });
+      etat.contenu = Buffer.from(corps.content, 'base64').toString('utf8');
+      etat.commits.push(corps.message);
+      return Response.json({ content: { sha: shaDe(etat.contenu) }, commit: { sha: 'c'.repeat(40) } });
+    }
     const texte = /accueil-boucle\.js/.test(adresse) ? TABLE : /contenus\/accueil\.json/.test(adresse) ? etat.contenu : null;
     if (texte === null) return new Response('{}', { status: 404 });
     return Response.json({ sha: shaDe(texte), content: Buffer.from(texte).toString('base64') });
@@ -316,10 +325,12 @@ describe('publication du jeu', () => {
     assert.equal(r.statut, 201);
     e = (await etat()).json;
     assert.equal(e.active.liaison.alignee, true);
+    // Lot publication-jeu-2 : l'accueil reprogrammé (encore à 40 min au moins), la sortie du jeu suit sa nouvelle heure.
     site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T19:30:00+01:00' } });
     e = (await etat()).json;
-    assert.equal(e.active.liaison.alignee, false);
-    assert.equal(e.active.liaison.actuelle, '2026-12-05T19:30:00+01:00');
+    assert.equal(e.active.heure, '2026-12-05T19:30:00+01:00');
+    assert.equal(e.active.liaison.alignee, true);
+    assert.ok(e.active.evenements.some((v) => v.type === 'liaison_deplacee'));
   });
 
   test('aucun secret dans les réponses ni dans le journal', async () => {
@@ -378,5 +389,203 @@ describe('configuration', () => {
     assert.equal(prod.compteTache, COMPTE_TACHE);
     assert.ok(valeursSecretes(prod).includes(JETON_JEU));
     assert.equal(lireConfig({ NODE_ENV: 'test', TACHE_CLES_URL: 'http://127.0.0.1:1/cles' }).clesTache, 'http://127.0.0.1:1/cles');
+  });
+});
+
+// ---------- Lot publication-jeu-2 : liaison automatique, protection du site, version prête ----------
+const accueilA = (le) => fichierAccueil({ versionActive: 'v1', bascule: le ? { version: 'v2', le } : null });
+const basculeLue = () => JSON.parse(site.contenu).bascule;
+
+describe('liaison automatique avec l\'accueil', () => {
+  beforeEach(async () => {
+    await preparer();
+    site.contenu = accueilA(HIVER.paris);
+    assert.equal((await planifier(HIVER, { liaison: 'accueil' })).statut, 201);
+  });
+  afterEach(() => s.fermer());
+
+  test('accueil reprogrammé : la sortie suit, puis part à la nouvelle H − 30 avec la nouvelle heure', async () => {
+    site.contenu = accueilA('2026-12-05T20:15:00+01:00');
+    await tache();
+    const e = (await etat()).json;
+    assert.equal(e.active.heure, '2026-12-05T20:15:00+01:00');
+    assert.equal(e.active.heure_utc, '2026-12-05T19:15:00Z');
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN; // ancienne H − 30 : rien ne part
+    await tache();
+    assert.equal(dispatches().length, 0);
+    horloge.t = Date.parse('2026-12-05T19:15:00Z') - 30 * MIN;
+    await tache();
+    assert.equal(dispatches().length, 1);
+    assert.equal(JSON.parse(dispatches()[0].corps).client_payload.heure, '2026-12-05T20:15:00+01:00');
+  });
+
+  test('nouvelle heure à moins de 40 min : rien ne bouge, alerte notée une fois', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 60 * MIN;
+    site.contenu = accueilA(isoParis(horloge.t + 20 * MIN));
+    await tache();
+    await tache();
+    const e = (await etat()).json;
+    assert.equal(e.active.heure, HIVER.paris);
+    assert.equal(e.active.liaison.alignee, false);
+    assert.equal(e.active.liaison.etat, 'decalee_proche');
+    assert.equal(e.active.evenements.filter((v) => v.type === 'liaison_decalee_proche').length, 1);
+  });
+
+  test('programmation de l\'accueil retirée : alerte seulement, la sortie part quand même', async () => {
+    site.contenu = accueilA(null);
+    await tache();
+    await tache();
+    let e = (await etat()).json;
+    assert.equal(e.active.statut, 'planifie');
+    assert.equal(e.active.liaison.etat, 'perdue');
+    assert.equal(e.active.evenements.filter((v) => v.type === 'liaison_perdue').length, 1);
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    assert.equal(dispatches().length, 1);
+    e = (await etat()).json;
+    assert.equal(e.active.statut, 'en_cours');
+  });
+
+  test('accueil illisible : rien ne change', async () => {
+    site.panne = true;
+    await tache();
+    site.panne = false;
+    const e = (await etat()).json;
+    assert.equal(e.active.heure, HIVER.paris);
+    assert.equal(e.active.liaison.etat, 'alignee');
+  });
+
+  test('accueil reprogrammé après l\'envoi : la sortie ne bouge plus, alerte', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    site.contenu = accueilA('2026-12-05T20:15:00+01:00');
+    await tache();
+    const e = (await etat()).json;
+    assert.equal(e.active.heure, HIVER.paris);
+    assert.equal(e.active.liaison.etat, 'decalee_envoyee');
+  });
+
+  test('sortie échouée avant l\'heure : la programmation de l\'accueil est retirée (le site ne change pas)', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    horloge.t += 10 * MIN;
+    jeu.terminer('failure', 'Construction');
+    await tache();
+    assert.equal(basculeLue(), null);
+    assert.equal(site.commits.length, 1);
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].site_protection, 'retire');
+    assert.ok(e.historique[0].evenements.some((v) => v.type === 'site_retenu'));
+    await tache();
+    assert.equal(site.commits.length, 1, 'une seule fois');
+  });
+
+  test('échec à moins de 5 min de l\'heure : trop tard, alerte, l\'accueil reste programmé', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    horloge.t = Date.parse(HIVER.utc) - 4 * MIN;
+    jeu.terminer('failure', 'Bascule');
+    await tache();
+    assert.equal(basculeLue().le, HIVER.paris);
+    assert.equal((await etat()).json.historique[0].site_protection, 'trop_tard');
+  });
+
+  test('conflit pendant le retrait : relu et réessayé une fois', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    jeu.terminer('failure', 'Construction');
+    site.conflit = 1;
+    await tache();
+    assert.equal(basculeLue(), null);
+  });
+
+  test('envoi trop tard (aucun passage avant H − 11) : échec et site retenu', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 10 * MIN;
+    await tache();
+    assert.equal(dispatches().length, 0);
+    assert.equal(basculeLue(), null);
+  });
+
+  test('exécution annulée directement dans GitHub : site retenu', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    jeu.terminer('cancelled');
+    await tache();
+    assert.equal(basculeLue(), null);
+  });
+
+  test('annulation depuis l\'admin : l\'accueil est retiré ou gardé selon le choix', async () => {
+    const p = (await etat()).json.active;
+    const garde = await s.requete('POST', `/api/admin/jeu/${p.id}/annuler`, { jeton: jt(), corps: { retirer_accueil: false } });
+    assert.equal(garde.json.publication.statut, 'annule');
+    assert.equal(basculeLue().le, HIVER.paris);
+    await tache();
+    assert.equal(basculeLue().le, HIVER.paris, 'aucune protection automatique après un choix « garder »');
+
+    const q = (await planifier(HIVER, { liaison: 'accueil' })).json.publication;
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    const retire = await s.requete('POST', `/api/admin/jeu/${q.id}/annuler`, { jeton: jt(), corps: { retirer_accueil: true } });
+    assert.equal(retire.statut, 200);
+    assert.equal(basculeLue(), null);
+    assert.equal(jeu.annulations.length, 1);
+    assert.equal((await s.requete('POST', `/api/admin/jeu/${q.id}/annuler`, { jeton: jt(), corps: { retirer_accueil: 'oui' } })).statut, 400);
+  });
+
+  test('aucun secret dans les réponses ni le journal', async () => {
+    horloge.t = Date.parse(HIVER.utc) - 30 * MIN;
+    await tache();
+    jeu.terminer('failure', 'Construction');
+    const r = await tache();
+    const e = await etat();
+    for (const x of [r, e]) assert.ok(!x.texte.includes(JETON_JEU) && !x.texte.includes(JETON_SITE));
+    assert.ok(!s.lignes.join('\n').includes(JETON_SITE) && !/github_pat_/.test(s.lignes.join('\n')));
+  });
+});
+
+describe('version prête du jeu', () => {
+  beforeEach(() => preparer());
+  afterEach(() => s.fermer());
+  const pret = () => s.requete('GET', '/api/admin/jeu/pret', { jeton: jt() });
+  const LIGNE = `Contrôle de publication : PRÊT À PUBLIER.\nPRÊT À PLANIFIER version=v0.9 sha=${SHA}\n`;
+
+  test('ligne valide du propriétaire, hash en tête : version, PR et hash proposés, avec la CI', async () => {
+    jeu.ci.push({ name: 'Tests', head_sha: SHA, status: 'completed', conclusion: 'success', created_at: '2026-12-05T10:00:00Z' },
+      { name: 'Pages', head_sha: SHA, status: 'completed', conclusion: 'failure', created_at: '2026-12-05T10:00:00Z' });
+    jeu.commenter(PR, LIGNE, 'OWNER');
+    const r = await pret();
+    assert.equal(r.statut, 200);
+    assert.deepEqual({ ...r.json.pret, le: undefined }, { version: 'v0.9', pr: PR, sha: SHA, le: undefined });
+    assert.deepEqual(r.json.ci, { tests: 'reussi', pages: 'echoue' });
+    assert.ok(!r.texte.includes(JETON_JEU));
+  });
+
+  test('ligne d\'un inconnu ignorée (dépôt public), collaborateur accepté', async () => {
+    jeu.commenter(PR, LIGNE, 'NONE');
+    let r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.match(r.json.raison, /Pas de ligne/);
+    jeu.commenter(PR, LIGNE, 'COLLABORATOR');
+    r = await pret();
+    assert.equal(r.json.pret.sha, SHA);
+  });
+
+  test('ligne périmée (commits ajoutés depuis) : rien n\'est proposé', async () => {
+    jeu.commenter(PR, LIGNE, 'OWNER');
+    jeu.prs[PR].sha = 'f'.repeat(40);
+    const r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.match(r.json.raison, /commits ont été ajoutés/);
+  });
+
+  test('aucune ligne, aucune Pull Request dev → main : rien n\'est proposé', async () => {
+    let r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.equal(r.json.pr.numero, PR);
+    jeu.prs[PR].ouverte = false;
+    r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.equal(r.json.pr, null);
+    assert.match(r.json.raison, /Aucune Pull Request/);
   });
 });

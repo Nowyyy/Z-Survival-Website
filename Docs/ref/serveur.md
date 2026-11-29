@@ -106,9 +106,10 @@ contenu_fr, contenu_en, modifie_le } }` ; `PUT /api/admin/pages/a-propos` avec `
 | `GET /api/admin/jeu/pr/:numero` | Pull Request du jeu : `{ pr: { numero, titre, etat, fusionnee, sha, branche, base, adresse } }` (hash de tête pour pré-remplir) ; 503 « Jeton absent » |
 | `POST /api/admin/jeu/planifier` | `{ version, pr, sha, date, heure, liaison: null \| "accueil" }` (heure de Paris) → 201 ; refus : heure passée, à moins de 40 min, à plus d'un an, inexistante ou double au changement d'heure (400) ; déjà une sortie en attente, ou heure différente de la publication liée (409) |
 | `POST /api/admin/jeu/essai` | essai à blanc envoyé tout de suite (`essai: true`), avec l'heure saisie, sinon maintenant + 30 min |
-| `POST /api/admin/jeu/:id/annuler` | avant l'envoi : retirée sans appel à GitHub ; après l'envoi et avant l'heure : exécution annulée ; après l'heure : 409 |
+| `POST /api/admin/jeu/:id/annuler` | avant l'envoi : retirée sans appel à GitHub ; après l'envoi et avant l'heure : exécution annulée ; après l'heure : 409. Corps facultatif `{ retirer_accueil: true \| false }` (lot publication-jeu-2) : pour une sortie liée, retirer aussi la programmation de l'accueil (sinon elle est gardée) |
+| `GET /api/admin/jeu/pret` | version prête (lot publication-jeu-2) : PR ouverte `dev` → `main` du jeu et sa dernière ligne `PRÊT À PLANIFIER version=… sha=…` écrite par le propriétaire ou un collaborateur, hash toujours en tête → `{ pret: { version, pr, sha, le } \| null, pr, ci: { tests, pages } \| null, raison }` ; **rien n'est proposé sans ligne valide** |
 | `PUT` / `DELETE /api/admin/jeu/brouillon` | brouillon unique de la rubrique |
-| `POST /api/tache/publication-jeu` | **tâche Cloud Scheduler seulement** (chaque minute) : jeton OIDC de Google obligatoire (compte `TACHE_COMPTE`, audience `TACHE_AUDIENCE`), 401 sinon ; envoie ce qui est dû une fois (verrou SQL) et suit les demandes envoyées → `{ configure, envoyees, suivies }` |
+| `POST /api/tache/publication-jeu` | **tâche Cloud Scheduler seulement** (chaque minute) : jeton OIDC de Google obligatoire (compte `TACHE_COMPTE`, audience `TACHE_AUDIENCE`), 401 sinon ; envoie ce qui est dû une fois (verrou SQL) et suit les demandes envoyées → `{ configure, envoyees, suivies }`. Lot publication-jeu-2 : suit d'abord la liaison (sortie pas encore envoyée → nouvelle heure de l'accueil si elle est à 40 min au moins ; sinon, ou programmation retirée : alerte seulement), puis retient le site (programmation de l'accueil retirée) si une sortie liée a échoué ou a été annulée dans GitHub à 5 min au moins de l'heure |
 
 - Champs acceptés : `slug`, `statut`, `date_publication`, `titre_fr`, `titre_en`, `contenu_fr`, `contenu_en`, `image`. Un champ inconnu est refusé (400).
 - `slug` : minuscules, chiffres et tirets (`nouvelle-carte`), 120 caractères au plus, unique (409 sinon).
@@ -189,7 +190,9 @@ Dates en texte ISO 8601 UTC, sauf `tentee_le` (millisecondes depuis 1970).
 **`publications_jeu`** (migration `004_publications_jeu.sql`, lot publication-jeu) : une ligne par demande (brouillon, essai, vraie sortie) :
 `demande_id` (unique, envoyé au jeu), `essai`, `statut` (`brouillon`, `planifie`, `envoye`, `en_cours`, `publie`, `echoue`, `annule`), `version`, `pr`,
 `sha`, `heure` (Paris, avec décalage) et `heure_utc`, liaison, verrou d'envoi, exécution GitHub, étape, raison, compte rendu ; index uniques partiels :
-une seule vraie sortie en attente, un seul brouillon. **`publications_jeu_evenements`** : journal de chaque demande.
+une seule vraie sortie en attente, un seul brouillon ; migration `005_publications_jeu_liaison.sql` (lot publication-jeu-2) : `liaison_etat`
+(alignee, decalee_proche, decalee_envoyee, perdue, perdue_envoyee) et `site_protection` (retire, garde, sans_objet, trop_tard, echec).
+**`publications_jeu_evenements`** : journal de chaque demande.
 
 **`migrations`** : `version`, `nom`, `appliquee_le` — suivi des migrations appliquées.
 

@@ -20,7 +20,8 @@ import { ecrireAccueil, lireAccueil, validerAccueil, versionsAccueil } from './a
 import { creerVerificateurOidc, ErreurOidc } from './oidc.js';
 import {
   AVANCE_ENVOI_MS, AVANCE_MIN_MS, ErreurJeu, actualiser, annuler, creerDemande, echeance, enregistrerBrouillon, envoyerSiDue, heures, lirePr,
-  lirePublication, lireTout, noter, validerBrouillon, validerEssai, validerPlanification, validerPr, versAdmin,
+  lirePublication, lireTout, lireVersionPrete, noter, protegerSite, suivreLiaisons, validerBrouillon, validerEssai, validerPlanification, validerPr,
+  versAdmin,
 } from './publication-jeu.js';
 import { ErreurValidation, LANGUES, PAGES, entierPositif, slugValide, validerArticle, validerConnexion, validerPage } from './validation.js';
 import {
@@ -678,13 +679,38 @@ export function creerApp({
       return { lisible: false, publications: [] };
     }
   }
+  // Lot publication-jeu-2 : lecture et retrait de la publication programmée liée (aujourd'hui la bascule de l'accueil), pour le suivi de la liaison
+  // et la protection du site. retirer() ne retire que si l'accueil vise toujours cette minute (jamais une bascule déjà passée) ; un conflit (409)
+  // est réessayé une fois après relecture. Commit « Z-Survival admin » comme depuis la rubrique Accueil.
+  const siteLie = {
+    lire: (instant) => publicationsSite(instant),
+    async retirer(source, heureIso, instant) {
+      if (source !== 'accueil') return { resultat: 'sans_objet' };
+      if (!config.jetonGithubImages) return { resultat: 'echec', detail: 'jeton GitHub du site absent' };
+      for (let essai = 0; essai < 2; essai += 1) {
+        try {
+          const a = await lireAccueil({ config, fetchGithub, maintenant: instant });
+          if (!a.bascule || Date.parse(a.bascule.le) !== Date.parse(heureIso)) return { resultat: 'sans_objet' };
+          await ecrireAccueil({ config, fetchGithub, maintenant: instant, versions: a.versions, versionActive: a.versionActive, bascule: null, sha: a.sha });
+          return { resultat: 'retire' };
+        } catch (err) {
+          if (err?.statut === 409 && essai === 0) continue;
+          return { resultat: 'echec', detail: err?.statut ? `GitHub ${err.statut}` : 'GitHub injoignable' };
+        }
+      }
+      return { resultat: 'echec', detail: 'conflit répété' };
+    },
+  };
+
   async function etatJeu({ suivre }) {
     const instant = maintenant();
+    if (suivre) await suivreLiaisons(db, journal, siteLie, instant);
     if (suivre && config.jetonGithubJeu) {
       const t0 = await lireTout(db);
       for (const p of [t0.active, ...t0.essais]) {
         if (p && ['envoye', 'en_cours'].includes(p.statut)) await actualiser(accesJeu, db, journal, p, instant);
       }
+      await protegerSite(db, journal, siteLie, instant);
     }
     const t = await lireTout(db);
     const site = await publicationsSite(instant);
@@ -720,6 +746,12 @@ export function creerApp({
     let numero;
     try { numero = validerPr(c.req.param('numero')); } catch { throw new ErreurHttp(400, 'Numéro de Pull Request attendu (entier positif).'); }
     return c.json({ pr: await lirePr(accesJeu, numero) });
+  });
+
+  // Lot publication-jeu-2 : version prête (ligne « PRÊT À PLANIFIER » validée par l'agent du jeu sur la PR dev → main) ; rien sans elle.
+  app.get('/api/admin/jeu/pret', async (c) => {
+    jeuConfigure();
+    return c.json(await lireVersionPrete(accesJeu));
   });
 
   app.put('/api/admin/jeu/brouillon', limiteCorps(4 * 1024), async (c) => {
@@ -760,10 +792,17 @@ export function creerApp({
     return c.json({ publication: await versAdmin(db, await lirePublication(db, id)), ...(await etatJeu({ suivre: false })) }, 201);
   });
 
-  app.post('/api/admin/jeu/:id/annuler', async (c) => {
+  // Corps facultatif { retirer_accueil: true | false } (lot publication-jeu-2) : pour une sortie liée, retirer aussi la programmation de l'accueil.
+  app.post('/api/admin/jeu/:id/annuler', limiteCorps(1024), async (c) => {
     const pub = await lirePublication(db, idPublication(c));
     if (!pub) throw new ErreurHttp(404, 'Demande introuvable.');
-    const apres = await annuler(accesJeu, db, journal, pub, maintenant());
+    let corps = {};
+    if ((c.req.header('Content-Type') ?? '') !== '' || (c.req.header('Content-Length') ?? '0') !== '0') corps = (await lireJson(c)) ?? {};
+    if (typeof corps !== 'object' || Array.isArray(corps) || Object.keys(corps).some((k) => k !== 'retirer_accueil')
+      || ('retirer_accueil' in corps && typeof corps.retirer_accueil !== 'boolean')) {
+      throw new ErreurHttp(400, 'Corps attendu : { "retirer_accueil": true | false } (facultatif).');
+    }
+    const apres = await annuler(accesJeu, db, journal, pub, maintenant(), { site: siteLie, retirerAccueil: corps.retirer_accueil === true });
     return c.json({ publication: await versAdmin(db, apres), ...(await etatJeu({ suivre: false })) });
   });
 
@@ -778,7 +817,7 @@ export function creerApp({
       return c.json({ erreur: 'Appel refusé.' }, 401, { 'WWW-Authenticate': 'Bearer' });
     }
     if (!config.jetonGithubJeu) return c.json({ configure: false, envoyees: 0, suivies: 0 });
-    return c.json({ configure: true, ...(await echeance(accesJeu, db, journal, maintenant())) });
+    return c.json({ configure: true, ...(await echeance(accesJeu, db, journal, maintenant(), siteLie)) });
   });
 
   app.notFound((c) => c.json({ erreur: 'Introuvable.' }, 404));

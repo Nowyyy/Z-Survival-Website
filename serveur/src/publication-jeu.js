@@ -22,6 +22,8 @@ export const ESSAI_DEFAUT_MS = 30 * 60 * 1000; // essai sans heure saisie : main
 export const REESSAI_MS = 2 * 60 * 1000; // envoi incertain ou interrompu : nouvel essai (après recherche) au bout de 2 min
 export const INTROUVABLE_MS = 10 * 60 * 1000; // envoyé mais aucune exécution trouvée au bout de 10 min : échec
 export const ACTIFS = Object.freeze(['planifie', 'envoye', 'en_cours']);
+export const MARGE_PROTECTION_MS = 5 * 60 * 1000; // lot publication-jeu-2 : le site n'est retenu que s'il reste au moins 5 minutes
+export const ASSOCIATIONS_AUTORISEES = Object.freeze(['OWNER', 'MEMBER', 'COLLABORATOR']); // auteurs acceptés de la ligne « PRÊT À PLANIFIER »
 const LIMITE_COMPTE_RENDU = 2000;
 
 export class ErreurJeu extends Error {
@@ -401,7 +403,28 @@ export async function actualiser(acces, db, journal, pub, maintenant) {
  * Annule une demande. Avant l'envoi : retirée sans appel à GitHub. Après l'envoi et avant l'heure : annulation de l'exécution
  * (POST …/cancel ; si l'exécution n'est pas encore visible, la demande est notée et relancée à chaque passage). Après l'heure : 409.
  */
-export async function annuler(acces, db, journal, pub, maintenant) {
+export async function annuler(acces, db, journal, pub, maintenant, { site = null, retirerAccueil = false } = {}) {
+  if (pub.essai === 0 && pub.liaison_source && ACTIFS.includes(pub.statut) && maintenant < Date.parse(pub.heure_utc)) {
+    await choixAccueil(db, journal, site, pub, maintenant, retirerAccueil);
+  }
+  return annulerDemande(acces, db, journal, pub, maintenant);
+}
+
+/** Annulation depuis l'admin d'une sortie liée : retire ou garde la programmation de l'accueil selon le choix du propriétaire. */
+async function choixAccueil(db, journal, site, pub, maintenant, retirer) {
+  if (!retirer || !site) {
+    await modifier(db, pub.id, maintenant, { site_protection: 'garde' });
+    await noter(db, pub.id, maintenant, 'site_garde', 'Programmation de l\'accueil gardée (choix à l\'annulation).');
+    return;
+  }
+  const r = await site.retirer(pub.liaison_source, pub.heure, maintenant);
+  await modifier(db, pub.id, maintenant, { site_protection: r.resultat === 'echec' ? 'garde' : r.resultat });
+  const textes = { retire: 'Programmation de l\'accueil retirée avec la sortie du jeu (choix à l\'annulation).', sans_objet: 'L\'accueil n\'était plus programmé à cette minute : rien à retirer.' };
+  await noter(db, pub.id, maintenant, `site_${r.resultat}`, textes[r.resultat] ?? `Impossible de retirer la programmation de l'accueil (${r.detail ?? 'erreur'}) : à faire dans la rubrique Accueil.`);
+  journal.info('Publication du jeu : accueil à l\'annulation', { publication: pub.id, resultat: r.resultat });
+}
+
+async function annulerDemande(acces, db, journal, pub, maintenant) {
   if (pub.statut === 'brouillon') {
     await db.execute({ sql: 'DELETE FROM publications_jeu WHERE id = ?', args: [pub.id] });
     return null;
@@ -449,9 +472,14 @@ export async function annuler(acces, db, journal, pub, maintenant) {
   return actualiser(acces, db, journal, await lirePublication(db, pub.id), maintenant);
 }
 
-/** Passage de la tâche planifiée : envoie ce qui est dû (une fois), puis suit les demandes envoyées. */
-export async function echeance(acces, db, journal, maintenant) {
+/**
+ * Passage de la tâche planifiée : suit d'abord la liaison avec le site (lot publication-jeu-2 : une sortie pas encore envoyée prend la nouvelle
+ * heure de l'accueil), envoie ce qui est dû (une fois), suit les demandes envoyées, puis retient le site si une sortie liée a échoué.
+ * site : { lire, retirer } (app.js) ou null.
+ */
+export async function echeance(acces, db, journal, maintenant, site = null) {
   const bilan = { envoyees: 0, suivies: 0 };
+  if (site) await suivreLiaisons(db, journal, site, maintenant);
   const lignes = enObjets(await db.execute("SELECT * FROM publications_jeu WHERE statut IN ('planifie', 'envoye', 'en_cours') ORDER BY id"));
   for (const pub of lignes) {
     if (pub.statut === 'planifie') {
@@ -462,7 +490,146 @@ export async function echeance(acces, db, journal, maintenant) {
       bilan.suivies += 1;
     }
   }
+  if (site) await protegerSite(db, journal, site, maintenant);
   return bilan;
+}
+
+// ---------- Liaison avec la publication programmée du site (lot publication-jeu-2) ----------
+
+const MESSAGES_LIAISON = {
+  perdue: 'La programmation du site liée a été retirée (ou montrée tout de suite) : la sortie du jeu reste planifiée, à vérifier.',
+  decalee_proche: 'La publication du site liée a changé d\'heure, mais la nouvelle heure est à moins de 40 minutes : la sortie du jeu n\'a pas bougé.',
+  decalee_envoyee: 'La publication du site liée a changé d\'heure après l\'envoi au jeu : la sortie du jeu ne peut plus bouger.',
+  perdue_envoyee: 'La programmation du site liée a été retirée après l\'envoi au jeu : la sortie du jeu continue.',
+};
+
+/**
+ * Suit la publication du site liée à la sortie du jeu en attente (vraie sortie, planifiée, envoyée ou en cours) :
+ * - pas encore envoyée et l'heure du site a changé : la sortie prend la nouvelle heure si elle est à 40 minutes au moins ;
+ * - programmation du site retirée, heure trop proche ou demande déjà envoyée : alerte seulement (événement noté une fois par état).
+ * Site illisible : rien ne change (nouvel essai au passage suivant).
+ */
+export async function suivreLiaisons(db, journal, site, maintenant) {
+  const [pub] = enObjets(await db.execute(
+    "SELECT * FROM publications_jeu WHERE essai = 0 AND statut IN ('planifie', 'envoye', 'en_cours') AND liaison_source IS NOT NULL LIMIT 1",
+  ));
+  if (!pub) return null;
+  const lu = await site.lire(maintenant);
+  if (!lu?.lisible) return pub;
+  const actuelle = lu.publications.find((s) => s.source === pub.liaison_source) ?? null;
+  const heureMs = Date.parse(pub.heure_utc);
+  const envoyee = pub.statut !== 'planifie' || Boolean(pub.envoi_verrou_le);
+  const noterEtat = async (etat, detail, champs = {}) => {
+    if (pub.liaison_etat === etat && Object.keys(champs).length === 0) return;
+    await modifier(db, pub.id, maintenant, { liaison_etat: etat, ...champs });
+    if (detail) {
+      await noter(db, pub.id, maintenant, `liaison_${etat}`, detail);
+      journal.info('Publication du jeu : liaison', { publication: pub.id, etat });
+    }
+  };
+  if (!actuelle) return noterEtat(envoyee ? 'perdue_envoyee' : 'perdue', envoyee ? MESSAGES_LIAISON.perdue_envoyee : MESSAGES_LIAISON.perdue);
+  const nouvelle = Date.parse(actuelle.le);
+  if (!Number.isFinite(nouvelle) || nouvelle === heureMs) {
+    return noterEtat('alignee', pub.liaison_etat && pub.liaison_etat !== 'alignee' ? 'De nouveau à la même minute que la publication du site.' : null,
+      actuelle.libelle !== pub.liaison_libelle ? { liaison_libelle: actuelle.libelle } : {});
+  }
+  if (envoyee) return noterEtat('decalee_envoyee', MESSAGES_LIAISON.decalee_envoyee);
+  if (nouvelle - maintenant < AVANCE_MIN_MS || nouvelle - maintenant > AVANCE_MAX_MS) return noterEtat('decalee_proche', MESSAGES_LIAISON.decalee_proche);
+  // Déplacement : seulement si la demande n'a toujours pas été prise pour l'envoi (UPDATE conditionnel, comme le verrou d'envoi).
+  const h = heures(nouvelle);
+  const r = await db.execute({
+    sql: `UPDATE publications_jeu SET heure = ?, heure_utc = ?, liaison_le = ?, liaison_libelle = ?, liaison_etat = 'alignee', modifie_le = ?
+          WHERE id = ? AND statut = 'planifie' AND envoi_verrou_le IS NULL AND heure_utc = ?`,
+    args: [h.paris, h.utc, actuelle.le, actuelle.libelle, iso(maintenant), pub.id, pub.heure_utc],
+  });
+  if (r.rowsAffected === 1) {
+    await noter(db, pub.id, maintenant, 'liaison_deplacee', `Heure suivie : la publication du site est maintenant programmée à ${h.paris} ; sortie du jeu déplacée (avant : ${pub.heure}).`);
+    journal.info('Publication du jeu : heure suivie', { publication: pub.id });
+  }
+  return lirePublication(db, pub.id);
+}
+
+/**
+ * Retient le site quand une sortie liée a échoué (ou a été annulée directement dans GitHub) avant l'heure : retire la programmation de l'accueil
+ * si elle vise toujours la même minute et qu'il reste au moins 5 minutes ; sinon alerte. Chaque sortie n'est traitée qu'une fois (site_protection),
+ * sauf en cas d'échec de l'écriture (nouvel essai au passage suivant). Une annulation faite depuis l'admin suit le choix du propriétaire (annuler()).
+ */
+export async function protegerSite(db, journal, site, maintenant) {
+  const lignes = enObjets(await db.execute({
+    sql: `SELECT * FROM publications_jeu WHERE essai = 0 AND liaison_source IS NOT NULL AND (site_protection IS NULL OR site_protection = 'echec')
+          AND (statut = 'echoue' OR (statut = 'annule' AND annulation_demandee_le IS NULL AND envoye_le IS NOT NULL)) AND heure_utc > ?`,
+    args: [iso(maintenant).replace(/\.\d{3}Z$/, 'Z')],
+  }));
+  for (const pub of lignes) {
+    const heureMs = Date.parse(pub.heure_utc);
+    if (heureMs - maintenant < MARGE_PROTECTION_MS) {
+      await modifier(db, pub.id, maintenant, { site_protection: 'trop_tard' });
+      await noter(db, pub.id, maintenant, 'site_trop_tard', 'Échec à moins de 5 minutes de l\'heure : trop tard pour retenir le site, il changera quand même à l\'heure prévue.');
+      journal.avertissement('Publication du jeu : trop tard pour retenir le site', { publication: pub.id });
+      continue;
+    }
+    const r = await site.retirer(pub.liaison_source, pub.heure, maintenant);
+    await modifier(db, pub.id, maintenant, { site_protection: r.resultat });
+    if (r.resultat === 'retire') {
+      await noter(db, pub.id, maintenant, 'site_retenu', 'Sortie du jeu échouée : la programmation de l\'accueil a été retirée, le site ne changera pas.');
+      journal.info('Publication du jeu : site retenu', { publication: pub.id });
+    } else if (r.resultat === 'sans_objet') {
+      await noter(db, pub.id, maintenant, 'site_sans_objet', 'L\'accueil n\'était plus programmé à cette minute : rien à retirer.');
+    } else if (pub.site_protection !== 'echec') {
+      await noter(db, pub.id, maintenant, 'site_echec', `Impossible de retirer la programmation de l'accueil (${r.detail ?? 'erreur'}) : nouvel essai chaque minute.`);
+      journal.avertissement('Publication du jeu : site non retenu', { publication: pub.id });
+    }
+  }
+}
+
+// ---------- Version prête du jeu (lot publication-jeu-2) ----------
+
+const MOTIF_PRET = /^\s*PR[ÊE]T [ÀA] PLANIFIER version=(v\d{1,3}(?:\.\d{1,3}){1,3}(?:-[a-z0-9]{1,16})?) sha=([0-9a-f]{40})\s*$/im;
+const etatCi = (runs, nom) => {
+  const r = runs.filter((x) => x?.name === nom).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  if (!r) return 'absent';
+  if (r.status !== 'completed') return 'en_cours';
+  return r.conclusion === 'success' ? 'reussi' : 'echoue';
+};
+
+/**
+ * Version prête à planifier : Pull Request ouverte dev → main du dépôt du jeu, et sa dernière ligne « PRÊT À PLANIFIER version=… sha=… » écrite par
+ * le propriétaire ou un collaborateur (dépôt public : un commentaire d'un inconnu est ignoré), dont le hash est toujours la tête de la PR.
+ * Retour : { pret: { version, pr, sha, le } | null, pr: { numero, titre, sha, adresse } | null, ci: { tests, pages } | null, raison }.
+ * Rien n'est proposé sans ligne valide (décision du propriétaire).
+ */
+export async function lireVersionPrete(acces) {
+  const proprietaire = acces.config.depotJeu.split('/')[0];
+  const lp = await appelerJeu(acces, `/pulls?state=open&base=main&head=${encodeURIComponent(`${proprietaire}:dev`)}&per_page=10`);
+  if (lp.statut !== 200 || !Array.isArray(lp.json)) throw new ErreurJeu(502, messageRefus(lp.statut));
+  const p = lp.json[0];
+  if (!p) return { pret: null, pr: null, ci: null, raison: 'Aucune Pull Request dev → main ouverte dans le dépôt du jeu : rien n\'est prêt à planifier.' };
+  const pr = { numero: p.number, titre: String(p.title ?? '').slice(0, 200), sha: p.head?.sha ?? null,
+    adresse: typeof p.html_url === 'string' && p.html_url.startsWith('https://github.com/') ? p.html_url : null };
+  let ligne = null;
+  for (let page = 1; page <= 5; page += 1) {
+    const lc = await appelerJeu(acces, `/issues/${pr.numero}/comments?per_page=100&page=${page}`);
+    if (lc.statut !== 200 || !Array.isArray(lc.json)) throw new ErreurJeu(502, messageRefus(lc.statut));
+    for (const c of lc.json) {
+      const m = typeof c?.body === 'string' ? MOTIF_PRET.exec(c.body) : null;
+      if (m && ASSOCIATIONS_AUTORISEES.includes(c.author_association)) ligne = { version: m[1].toLowerCase(), sha: m[2], le: c.updated_at ?? c.created_at ?? null };
+    }
+    if (lc.json.length < 100) break;
+  }
+  if (!ligne) {
+    return { pret: null, pr, ci: null, raison: `Pas de ligne « PRÊT À PLANIFIER » du propriétaire ou d'un collaborateur sur la Pull Request n° ${pr.numero} : l'agent du jeu ne l'a pas encore validée.` };
+  }
+  if (ligne.sha !== pr.sha) {
+    return { pret: null, pr, ci: null, raison: `La ligne « PRÊT À PLANIFIER » vise ${ligne.sha.slice(0, 7)}, mais la tête de la Pull Request n° ${pr.numero} est ${String(pr.sha).slice(0, 7)} : des commits ont été ajoutés depuis. Demandez à l'agent du jeu de refaire le contrôle.` };
+  }
+  const lr = await appelerJeu(acces, `/actions/runs?head_sha=${ligne.sha}&per_page=50`);
+  const runs = lr.statut === 200 ? (lr.json?.workflow_runs ?? []) : [];
+  return {
+    pret: { version: ligne.version, pr: pr.numero, sha: ligne.sha, le: ligne.le },
+    pr,
+    ci: lr.statut === 200 ? { tests: etatCi(runs, 'Tests'), pages: etatCi(runs, 'Pages') } : null,
+    raison: null,
+  };
 }
 
 // ---------- Réponses pour l'admin ----------
@@ -486,7 +653,8 @@ export async function versAdmin(db, pub) {
     heure_utc: pub.heure_utc,
     envoi_prevu: Number.isFinite(ms) && pub.essai === 0 ? heures(ms - AVANCE_ENVOI_MS) : null,
     nom_execution: pub.version ? nomExecution(pub.version, pub.demande_id) : null,
-    liaison: pub.liaison_source ? { source: pub.liaison_source, libelle: pub.liaison_libelle, le: pub.liaison_le } : null,
+    liaison: pub.liaison_source ? { source: pub.liaison_source, libelle: pub.liaison_libelle, le: pub.liaison_le, etat: pub.liaison_etat ?? null } : null,
+    site_protection: pub.site_protection ?? null,
     envoye_le: pub.envoye_le,
     envoi_incertain: pub.envoi_incertain === 1,
     run_url: pub.run_url,
