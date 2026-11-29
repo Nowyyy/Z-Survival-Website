@@ -78,7 +78,8 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   du propriétaire ou d'un collaborateur sur la PR de l'instantané `publication/v0.N` → `main` du jeu (lot publication-jeu-3 ; repli `dev` → `main`),
   hash = tête de la PR, « Tests » réussi exigé, « Pages » s'il existe (rien sans elle) ;
   envoi `repository_dispatch` à H − 30 min **une seule fois** (verrou SQL) lors d'un **réveil ponctuel Cloud Tasks** (lot publication-jeu-4,
-  `serveur/src/reveils.js`, file `publication-jeu` : aucun réveil au repos, H − 30 et une veille par jour, puis chaque minute tant qu'une demande est en route ;
+  `serveur/src/reveils.js`, file `publication-jeu` : aucun réveil au repos ; lot publication-jeu-6 : réveils programmés d'avance (H − 60, H − 30, H − 25, H − 10,
+  deux veilles quotidiennes, puis les 3 minutes suivantes tant qu'une demande est en route, un site à retenir ou un compte rendu attendu) : un réveil perdu est couvert ;
   jeton OIDC du compte `planificateur-site` vérifié par `serveur/src/oidc.js`, jamais d'adresse ouverte ; plus de tâche Cloud Scheduler) ; jeton `GITHUB_JETON_JEU` (secret facultatif,
   `installer-gcp.sh --publication-jeu`) ; **pendant un lot, aucun appel au dépôt du jeu autre qu'un essai à blanc** ; tests sur le double
   `serveur/tests/jeu-simule.js` (aussi branché dans `outils/admin/banc.mjs`).

@@ -26,9 +26,9 @@ Depuis l'admin (**Menu → Jeu**), planifier la sortie d'une version du jeu (dé
 ## Déclenchement et précision
 - **Site** : la bascule programmée de l'accueil (`contenus/accueil.json`) est appliquée par le navigateur du visiteur à l'ouverture de la page : à la seconde
   près pour toute page ouverte après l'heure, si elle est programmée ≥ 15 min avant (republication 20 à 45 s). Seule programmation du site.
-- **Jeu** (lot publication-jeu-4) : le serveur dort ; il se programme des **réveils Cloud Tasks seulement quand il le faut** : aucun au repos, un à H − 30
-  (plus une veille par jour si c'est à plus de 24 h), puis un par minute tant qu'une demande est en route (~30 à 50 appels par sortie). Il vérifie le jeton OIDC
-  du réveil (compte `planificateur-site`), envoie **une seule fois** (verrou SQL), « trop tard » après H − 11, suit l'exécution ; le jeu bascule à l'heure dite.
+- **Jeu** (lots -4 et -6) : le serveur dort ; **réveils Cloud Tasks** seulement quand il le faut, **programmés d'avance** (pas de chaîne fragile) : aucun au
+  repos ; H − 60 (pré-contrôle), H − 30 (envoi), H − 25 et H − 10 (envoi ou « trop tard » si les précédents sont perdus), deux veilles quotidiennes d'avance ; puis
+  les 3 minutes suivantes tant qu'une demande est en route (H + 15, puis toutes les 5 min), un site à retenir ou un compte rendu attendu. ~35 appels par sortie.
 - **Liaison automatique** (lot publication-jeu-2, à chaque passage) : accueil reprogrammé → la sortie pas encore envoyée prend sa nouvelle heure (si ≥ 40 min) ;
   programmation retirée, heure trop proche ou demande déjà partie → **alerte seulement**. Sortie liée échouée (ou annulée dans GitHub) ≥ 5 min avant l'heure →
   la programmation de l'accueil est **retirée** (le site ne change pas) ; plus tard : alerte « il changera quand même ».
