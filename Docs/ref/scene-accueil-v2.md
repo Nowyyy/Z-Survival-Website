@@ -179,6 +179,17 @@ personnage 1, tenues, visages, barbe, gilets.
   hélicoptère agrandi et déplacé (`scene-v2/js/helico.js`). Une nouvelle carte demandera sans doute de reposer la scène, d'ajouter ses fichiers
   à la liste de `outils/scene/copier-jeu.mjs` (`DONNEES`) et de revoir les cadrages.
 
+## Ajouter une nouvelle version de l'accueil (v3, v4…)
+Le menu « Accueil » de l'admin et le serveur suivent la table `VERSIONS_ACCUEIL` de `js/accueil-boucle.js` : **une entrée de plus suffit**.
+1. Préparer la scène (par exemple `scene-v3/`, comme `scene-v2/` au lot 5a ; elle lit ses temps dans l'entrée v3 de la table).
+2. Ajouter l'entrée `v3: Object.freeze({ titre, description, scene: 'scene-v3', duree, tirs, affiche, videos })` dans `VERSIONS_ACCUEIL`
+   (même forme que la v2 : `v3: Object.freeze({` avec deux espaces devant, que le serveur relit dans le dépôt ; vidéos dans `img/accueil-v3/`).
+   `titre` et `description` sont les libellés du menu de l'admin.
+3. Fabriquer ses vidéos : `node outils/video/fabriquer.mjs --scene=v3` (l'outil lit la table : scène, dossier de sortie, temps).
+4. Fusionner : la v3 apparaît dans le menu « Accueil » (en haut), le serveur l'accepte sans être redéployé, et le site la montre dès que
+   l'admin la choisit. Rien d'autre à changer. Vérifier avec `node outils/video/verifier-versions.mjs` et
+   `node outils/admin/verifier-accueil-admin.mjs` (qui essaie déjà une v3 ajoutée à la table).
+
 ## Historique de la v2
 Une entrée par mise à jour de la copie du jeu (`node outils/scene/copier-jeu.mjs`) ou de la scène, la plus récente en haut. Détail des fichiers :
 `scene-v2/jeu/ORIGINE.json`. (Repris de la planche `scene-v2/planche.html`, retirée au lot 5b.)

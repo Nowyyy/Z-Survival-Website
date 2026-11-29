@@ -117,6 +117,25 @@ Tailles : téléphone 375 × 667 et 320 × 568, paysage 667 × 375, ordinateur 1
 - **Aperçu de partage** (Discord, WhatsApp…) resté sur l'image v1 (`img/partage.jpg`).
 - Testé dans Chromium (Playwright) seulement.
 
+## Retour du propriétaire : un menu pour toutes les versions (branche `accueil-versions-menu`)
+« Il y aura d'autres évolutions avec le temps : je veux qu'on puisse choisir le tout au fur et à mesure qu'elles vont se rajouter. »
+- **Menu « Accueil » de l'admin** : une **fiche par version** de la table `VERSIONS_ACCUEIL`, la plus récente en haut (numéro, titre,
+  description, repères « Montrée au public », « Programmée », « Aperçu sur cet appareil ») ; sur chaque fiche : **Regarder la vidéo**
+  (téléphone / ordinateur, rien de téléchargé avant l'ouverture), **Voir sur cet appareil ↗**, **Montrer au public maintenant** (aussi pour
+  revenir à une ancienne version), **Programmer…**. **Programmer un changement** : version à montrer (toutes sauf celle du moment), date et
+  heure de Paris, récapitulatif « L'accueil « v2 · Accueil 1942 » apparaîtra le … à … ». « Annuler la programmation » dans la carte du public.
+- **Table** : chaque version a un `titre` et une `description` (libellés de l'admin, en français ; v1 « Accueil d'origine », v2 « Accueil 1942 »).
+- **Serveur** : les versions acceptées sont les clés de la table, **relues dans `js/accueil-boucle.js` du dépôt** à chaque lecture et
+  écriture : une v3 ajoutée au site est acceptée dès sa fusion, sans redéployer le serveur (table illisible : seule la v1). `GET` renvoie
+  aussi `versions`. Tests **109/109** (dont la lecture de la table et une v3 ajoutée).
+- **Fabrication des vidéos** : `outils/video/fabriquer.mjs` lit aussi la table (scène, dossier de sortie, temps) : `--scene=v3` marchera sans
+  retouche ; image rendue de la v2 identique au bit près.
+- **Ajouter une version** : une entrée de plus dans la table (marche à suivre : `Docs/ref/scene-accueil-v2.md`, « Ajouter une nouvelle
+  version de l'accueil »). Mode d'emploi : `Docs/ref/admin.md`, section 12.
+- Vérifications : `outils/admin/verifier-accueil-admin.mjs` **56/56** (fiches dans l'ordre, titres de la table, vidéos des deux versions,
+  aperçu, programmation à l'heure de Paris, montrer v2 puis revenir à v1 depuis sa fiche, **v3 d'essai ajoutée à la table : elle apparaît en
+  haut, le serveur l'accepte et le site la montre**, conflit, expiration de session, 320 / 375 / 1440 px, 44 px) ; versions de l’accueil `verifier-versions.mjs` **86/86** ; boutons « ← Articles » **39/39** ; serveur **109/109**.
+
 ## État git
 - Commits `accueil-v2-interrupteur A` à `E` sur la branche `accueil-v2-interrupteur`, PR vers `main` fusionnée par l'agent (règle de
   `CLAUDE.md`).

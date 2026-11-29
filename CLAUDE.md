@@ -66,7 +66,8 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
 - Armes (lot 6a, `serveur/src/armes.js`) : l'admin règle dans `contenus/armes.json` l'affichage (« ? »), les descriptions FR / EN, les
   statistiques (0 à 100) et leur affichage ; même jeton et même principe que le bandeau (commit « Z-Survival admin », 409 si le fichier a
   changé) ; le reste du fichier (venu du jeu par `outils/armes/copier-armes.mjs`) est gardé, même mise en forme que l'outil.
-- Accueil v1 / v2 (lot 5b, `serveur/src/accueil.js`) : l'admin règle dans `contenus/accueil.json` la version active et une éventuelle bascule
+- Versions de l'accueil (lot 5b, `serveur/src/accueil.js`) : versions connues = clés de `VERSIONS_ACCUEIL`, relues dans `js/accueil-boucle.js`
+  du dépôt (une v3 ajoutée au site est acceptée sans redéployer) ; l'admin règle dans `contenus/accueil.json` la version active et une éventuelle bascule
   programmée (version visée, date ISO 8601 à l'heure de Paris avec son décalage) ; même jeton et même principe que le bandeau (commit
   « Z-Survival admin », 409 si le fichier a changé) ; date passée ou invalide et version inconnue refusées. C'est le navigateur du visiteur
   qui applique une bascule dont l'heure est passée.
@@ -91,8 +92,8 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
 - `main.html` : ancienne page principale, simple redirection vers `./#news` (garde l'ancre).
 - `admin/` (lot 3b) : page d'administration des actualités (noindex, non reliée au site, français seulement, CSP stricte),
   mode d'emploi `Docs/ref/admin.md` ; « Pages du site » : page « À propos », bandeau d'alerte (lot 3d), aperçu de partage (lot 3f),
-  armes (lot 6a : affichée ou « ? », descriptions FR / EN, statistiques et leur affichage), accueil (lot 5b : v1 / v2, lecteur des vidéos v2,
-  aperçu sur cet appareil, activation immédiate ou programmée, retour à la v1) ; bouton « ← Articles » collé en haut de chaque
+  armes (lot 6a : affichée ou « ? », descriptions FR / EN, statistiques et leur affichage), accueil (lot 5b : une fiche par version de la table,
+  vidéos, aperçu sur cet appareil, version montrée tout de suite ou programmée, retour à une ancienne) ; bouton « ← Articles » collé en haut de chaque
   écran (`outils/admin/verifier-retour.mjs`).
 - `css/`, `js/` : styles et scripts ; `js/site.js` : script de la page (molette prise en main sur ordinateur : une section par geste, dans le sens de la molette) ; `js/textes.js` : tous les textes
   (blocs `fr` et `en`, mêmes clés) ; `js/i18n.js` : langue (priorité : `?lang=`, puis choix gardé du globe, puis langue du navigateur :
@@ -109,7 +110,8 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   `js/accueil-boucle.js` : **seules valeurs de temps** de la boucle (`DUREE_BOUCLE`, **`TEMPS_TIR` = 5,2 s**, **`TEMPS_TIR_P2` = 2,6 s**,
   `TEMPS_TIRS`, `IMAGES_PAR_SECONDE`, `TEMPS_AFFICHE`), partagées par la scène, la fabrication des vidéos et le site ; et (lot 5b) la **table
   unique des versions de l'accueil** `VERSIONS_ACCUEIL` (v1, v2 : vidéos, affiches, instants des tirs, durée de la boucle), seul endroit où
-  décrire ce qui diffère entre elles ;
+  décrire ce qui diffère entre elles ; **ajouter une version (v3…) = une entrée de plus** (avec `titre` et `description` pour le menu de
+  l'admin, forme `vN: Object.freeze({` relue par le serveur ; marche à suivre : `Docs/ref/scene-accueil-v2.md`) ;
   `js/accueil-version.js` (lot 5b) : choix de la version de l'accueil **avant** de poser la source de la vidéo : aperçu de l'admin sur cet
   appareil (localStorage, 2 h au plus), sinon `contenus/accueil.json` (hors cache, bascule programmée passée appliquée), sinon v1 ; **aucun
   paramètre d'adresse ne change la version** ; affiche cachée jusqu'à la décision ; la v2 n'est téléchargée que si elle est affichée ;

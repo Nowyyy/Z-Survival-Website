@@ -58,7 +58,7 @@
         <button class="admin-bouton" id="ouvrir-bandeau" type="button">Modifier le bandeau d’alerte</button>
         <button class="admin-bouton" id="ouvrir-partage" type="button">Modifier l’aperçu de partage (Discord, WhatsApp…)</button>
         <button class="admin-bouton" id="ouvrir-armes" type="button">Modifier les armes (affichage, descriptions, statistiques)</button>
-        <button class="admin-bouton" id="ouvrir-accueil" type="button">Accueil (ancien ou nouvel accueil : aperçu, activation, programmation)</button>
+        <button class="admin-bouton" id="ouvrir-accueil" type="button">Accueil (versions : aperçu, mise en ligne, programmation)</button>
       </div>
 
       <div class="admin-barre">
@@ -237,7 +237,8 @@
       </div>
     </section>
 
-    <!-- Écran 8 : version de l'accueil du site (lot 5b) : v1 (ancien) ou v2 (nouveau), tout de suite ou programmée (heure de Paris), dans
+    <!-- Écran 8 : version de l'accueil du site (lot 5b ; une fiche par version, retour du propriétaire) : v1, v2, puis chaque nouvelle version
+         de la table VERSIONS_ACCUEIL (js/accueil-boucle.js), choisie tout de suite ou à une date programmée (heure de Paris), dans
          contenus/accueil.json, réécrit dans le dépôt par le serveur (GET/PUT /api/admin/accueil). Aperçu sur cet appareil : localStorage. -->
     <section class="admin-ecran" id="ecran-accueil" aria-labelledby="titre-accueil" hidden>
       <div class="admin-barre admin-barre-retour">
@@ -245,50 +246,37 @@
         <span class="admin-statut" id="accueil-statut" data-statut="publie"></span>
       </div>
       <h1 class="admin-titre" id="titre-accueil">Accueil</h1>
-      <p class="admin-aide">Deux versions de l’accueil du site : l’<strong>ancien accueil</strong> (v1, la vidéo d’origine) et le <strong>nouvel accueil</strong> (v2 : Kar98k, Colt, tenues et décor de 1942). Les visiteurs voient l’ancien tant que vous n’activez pas le nouveau, et vous pouvez revenir à l’ancien à tout moment.</p>
+      <p class="admin-aide">Toutes les versions de l’accueil du site, la plus récente en haut. Une seule est montrée au public : choisissez-la quand vous voulez, tout de suite ou à une date programmée, et revenez à une autre à tout moment. Chaque nouvelle version préparée apparaît ici toute seule.</p>
 
       <div class="admin-carte admin-accueil-etat">
         <h2 class="admin-sous-titre">Ce que voit le public</h2>
         <p class="admin-accueil-version" id="accueil-version" role="status">…</p>
         <p class="admin-aide" id="accueil-detail"></p>
         <p class="admin-accueil-programme" id="accueil-programme" hidden></p>
-        <p class="admin-erreur" id="accueil-illisible" hidden>Le fichier du réglage (<code>contenus/accueil.json</code>) est illisible : le site affiche l’ancien accueil. Un nouvel enregistrement le réécrit proprement.</p>
-      </div>
-
-      <div class="admin-carte admin-accueil-videos">
-        <div class="admin-barre">
-          <h2 class="admin-sous-titre">Le nouvel accueil en vidéo</h2>
-          <div class="admin-onglets" role="group" aria-label="Format de la vidéo">
-            <button class="admin-onglet" type="button" data-accueil-format="portrait" aria-pressed="true">Téléphone</button>
-            <button class="admin-onglet" type="button" data-accueil-format="paysage" aria-pressed="false">Ordinateur</button>
-          </div>
+        <div class="admin-actions">
+          <button class="admin-bouton" id="accueil-annuler-programmation" type="button" hidden>Annuler la programmation</button>
         </div>
-        <div class="admin-accueil-lecteur" id="accueil-lecteur" data-format="portrait">
-          <video id="accueil-video" controls muted loop playsinline preload="none" disablepictureinpicture></video>
-        </div>
-        <p class="admin-aide">La vidéo telle que la verront les visiteurs (8 secondes en boucle, sans son ; sur le site, l’éclair du cadre et le coup de feu suivent les tirs).</p>
+        <p class="admin-erreur" id="accueil-illisible" hidden>Le fichier du réglage (<code>contenus/accueil.json</code>) est illisible : le site affiche l’accueil d’origine (v1). Un nouvel enregistrement le réécrit proprement.</p>
       </div>
 
       <div class="admin-carte">
-        <h2 class="admin-sous-titre">Voir le nouvel accueil sur cet appareil</h2>
-        <p class="admin-accueil-rappel"><strong>Seul cet appareil voit le nouvel accueil</strong>, pendant 2 heures au plus (dans ce navigateur). Les visiteurs continuent de voir ce qui est indiqué plus haut.</p>
+        <h2 class="admin-sous-titre">Aperçu sur cet appareil</h2>
+        <p class="admin-accueil-rappel"><strong>Seul cet appareil voit la version choisie en aperçu</strong>, pendant 2 heures au plus (dans ce navigateur). Les visiteurs continuent de voir ce qui est indiqué plus haut.</p>
         <p class="admin-aide" id="accueil-apercu-etat" role="status"></p>
         <div class="admin-actions">
-          <button class="admin-bouton" id="accueil-apercu-voir" type="button">Voir le nouvel accueil sur cet appareil ↗</button>
           <button class="admin-bouton admin-bouton-discret" id="accueil-apercu-arreter" type="button">Arrêter l’aperçu</button>
         </div>
       </div>
 
-      <div class="admin-carte" id="accueil-carte-activer">
-        <h2 class="admin-sous-titre">Activer le nouvel accueil</h2>
-        <div class="admin-actions">
-          <button class="bouton bouton-principal" id="accueil-activer" type="button">Activer le nouvel accueil maintenant</button>
-        </div>
-        <p class="admin-aide">La mise en ligne prend <strong>environ une minute</strong>. Les visiteurs déjà venus peuvent voir l’ancien accueil quelques minutes de plus (mémoire de leur navigateur).</p>
-      </div>
+      <h2 class="admin-sous-titre admin-accueil-titre-versions">Versions</h2>
+      <ol class="admin-accueil-versions" id="accueil-versions"></ol>
 
       <div class="admin-carte" id="accueil-carte-programmer">
-        <h2 class="admin-sous-titre">Programmer l’activation</h2>
+        <h2 class="admin-sous-titre" id="accueil-programmer-titre">Programmer un changement</h2>
+        <label class="admin-champ">
+          <span class="admin-etiquette">Version à montrer</span>
+          <select id="accueil-cible"></select>
+        </label>
         <div class="admin-accueil-quand">
           <label class="admin-champ">
             <span class="admin-etiquette">Date</span>
@@ -300,19 +288,10 @@
           </label>
         </div>
         <p class="admin-accueil-recap" id="accueil-recap" aria-live="polite"></p>
-        <p class="admin-aide">Conseil : programmez <strong>au moins 15 minutes à l’avance</strong> pour être pile à l’heure (la mise en ligne prend environ une minute). À l’heure dite, le nouvel accueil apparaît tout seul : il n’y a rien d’autre à faire.</p>
+        <p class="admin-aide">Conseil : programmez <strong>au moins 15 minutes à l’avance</strong> pour être pile à l’heure (la mise en ligne prend environ une minute). À l’heure dite, le changement se fait tout seul : il n’y a rien d’autre à faire.</p>
         <div class="admin-actions">
-          <button class="bouton bouton-principal" id="accueil-programmer" type="button">Programmer l’activation</button>
-          <button class="admin-bouton" id="accueil-annuler-programmation" type="button">Annuler la programmation</button>
+          <button class="bouton bouton-principal" id="accueil-programmer" type="button">Programmer</button>
         </div>
-      </div>
-
-      <div class="admin-carte" id="accueil-carte-revenir">
-        <h2 class="admin-sous-titre">Revenir à l’ancien accueil</h2>
-        <div class="admin-actions">
-          <button class="admin-bouton admin-bouton-danger" id="accueil-revenir" type="button">Revenir à l’ancien accueil</button>
-        </div>
-        <p class="admin-aide">Les visiteurs retrouvent la vidéo d’origine environ une minute plus tard. Le nouvel accueil reste prêt : vous pourrez le réactiver.</p>
       </div>
 
       <p class="admin-erreur" id="erreur-accueil" role="alert" hidden></p>

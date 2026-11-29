@@ -203,33 +203,34 @@ ne l'affichez pas. **Pages du site → Modifier les armes (affichage, descriptio
 - Limite : `contenus/armes.json` et `img/armes/` sont publiés avec le site ; une arme cachée ne s'affiche pas, mais quelqu'un qui ouvre ces
   fichiers à la main peut lire son nom et sa description.
 
-## 12. Accueil : ancien ou nouvel accueil (lot 5b)
-L'accueil du site a deux versions : l'**ancien accueil** (v1, la vidéo d'origine) et le **nouvel accueil** (v2 : Kar98k, Colt, tenues et décor
-de 1942). Les visiteurs voient l'ancien tant que vous n'activez pas le nouveau. **Pages du site → Accueil** :
-1. **Ce que voit le public** : la version affichée en clair (« Ancien accueil (v1…) » ou « Nouvel accueil (v2) »), et la programmation en
-   attente s'il y en a une (« Programmé : le nouvel accueil apparaîtra le … à … »).
-2. **Le nouvel accueil en vidéo** : la vidéo v2 dans la page, au format **Téléphone** ou **Ordinateur** (boutons au-dessus), avec ses
-   commandes de lecture. Rien n'est téléchargé avant d'appuyer sur lecture (sauf l'image fixe).
-3. **Voir le nouvel accueil sur cet appareil ↗** : ouvre le site dans un nouvel onglet avec le nouvel accueil, **sur cet appareil seulement**
-   (ce navigateur), pendant 2 heures au plus (et jamais plus longtemps que votre connexion à l'admin). Les visiteurs ne voient rien changer.
-   **Arrêter l'aperçu** : cet appareil revoit ce que voit le public (rechargez l'onglet du site).
-4. **Activer le nouvel accueil maintenant** : après confirmation, le nouvel accueil est en ligne **environ une minute** plus tard. Les
-   visiteurs déjà venus peuvent voir l'ancien quelques minutes de plus (mémoire de leur navigateur).
-5. **Programmer l'activation** : choisissez la **date** et l'**heure de Paris** ; le récapitulatif dit « Le nouvel accueil apparaîtra le … à
-   … ». Programmez **au moins 15 minutes à l'avance** pour être pile à l'heure. Une date passée est refusée. À l'heure dite, il n'y a rien à
-   faire : le site bascule tout seul. **Modifier la programmation** : changez la date ou l'heure, puis le bouton. **Annuler la
-   programmation** : l'ancien accueil reste affiché.
-6. **Revenir à l'ancien accueil** (quand le nouveau est affiché) : après confirmation, les visiteurs retrouvent la vidéo d'origine environ une
-   minute plus tard. Le nouvel accueil reste prêt : vous pourrez le réactiver.
+## 12. Accueil : les versions de l'accueil (lot 5b)
+L'accueil du site existe en plusieurs **versions** : **v1** (« Accueil d'origine », la vidéo d'origine), **v2** (« Accueil 1942 » : Kar98k,
+Colt, tenues et décor de 1942), puis chaque nouvelle version préparée plus tard (v3, v4…), qui **apparaît toute seule** dans ce menu. Une
+seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Pages du site → Accueil** :
+1. **Ce que voit le public** : la version montrée en clair (« v1 · Accueil d'origine »…), et le changement programmé s'il y en a un
+   (« Programmé : l'accueil « v2 · Accueil 1942 » apparaîtra le … à … »), avec **Annuler la programmation**.
+2. **Versions** : une fiche par version, **la plus récente en haut** : son numéro, son titre, sa description, et les repères « Montrée au
+   public », « Programmée », « Aperçu sur cet appareil ». Sur chaque fiche :
+   - **Regarder la vidéo** : la vidéo de la version dans la page, au format **Téléphone** ou **Ordinateur** (rien n'est téléchargé avant
+     d'ouvrir) ;
+   - **Voir sur cet appareil ↗** : ouvre le site dans un nouvel onglet avec cette version, **sur cet appareil seulement** (ce navigateur),
+     pendant 2 heures au plus (jamais plus longtemps que votre connexion). Les visiteurs ne voient rien changer. **Arrêter l'aperçu** (carte
+     « Aperçu sur cet appareil ») : cet appareil revoit ce que voit le public (rechargez l'onglet du site) ;
+   - **Montrer au public maintenant** : après confirmation, la version est en ligne **environ une minute** plus tard ; les visiteurs déjà venus
+     peuvent voir l'ancien accueil quelques minutes de plus. Pour **revenir à une ancienne version**, même bouton sur sa fiche ;
+   - **Programmer…** : la choisit dans « Programmer un changement ».
+3. **Programmer un changement** : la **version à montrer**, la **date** et l'**heure de Paris** ; le récapitulatif dit « L'accueil « … »
+   apparaîtra le … à … ». Programmez **au moins 15 minutes à l'avance** pour être pile à l'heure. Une date passée est refusée. À l'heure dite,
+   il n'y a rien à faire : le site change tout seul. **Modifier la programmation** : changez la version, la date ou l'heure, puis le bouton.
 
-- Chaque bascule demande une confirmation. Si la session expire pendant que vous choisissez une date, elle est gardée et revient après la
-  reconnexion.
+- Chaque changement demande une confirmation. Si la session expire pendant que vous choisissez une date, elle est gardée et revient après
+  la reconnexion.
 - Message « Le réglage de l'accueil a été modifié ailleurs entre-temps » : un autre onglet ou une modification sur GitHub ; le réglage
   affiché est relu tout seul, vérifiez-le puis recommencez.
 - Le réglage est le fichier `contenus/accueil.json` (`Docs/ref/contenus.md`), réécrit par le serveur (commit « Z-Survival admin »).
 - Limites : l'heure programmée est celle de l'**appareil du visiteur** (une horloge décalée de quelques minutes décale d'autant) ; une page
-  déjà ouverte change de version au prochain chargement ; les fichiers v2 (`img/accueil-v2/`) sont publiés, donc lisibles par qui connaît
-  leur adresse ; l'image de l'aperçu de partage (section 10) reste celle de l'ancien accueil.
+  déjà ouverte change de version au prochain chargement ; les vidéos de toutes les versions sont publiées, donc lisibles par qui connaît
+  leur adresse ; l'image de l'aperçu de partage (section 10) reste celle de l'accueil d'origine.
 
 ## Annonce Discord (lot 3c)
 Chaque article publié pour la première fois est annoncé dans un salon de votre serveur Discord, par un **webhook** (une adresse
