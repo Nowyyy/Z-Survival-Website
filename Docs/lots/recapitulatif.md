@@ -161,6 +161,11 @@ Dépôt : `Nowyyy/Z-Survival-Website` · Bilans détaillés : un fichier par lot
 - Plus d'appel au serveur chaque minute : le serveur se programme des réveils Cloud Tasks seulement quand une sortie ou un essai est en route (aucun au
   repos, ~30 à 50 par sortie). L'admin affiche le prochain réveil. Geste : recoller `installer-gcp.sh --publication-jeu`. Bilan : `Docs/lots/lot-publication-jeu-4.md`.
 
+## Lot publication-jeu-6 — Réveils programmés d'avance
+- Vérification demandée par le propriétaire : sans l'appel chaque minute, tout ce qui en dépendait marche encore. Réveils clés programmés d'avance (H − 60,
+  H − 30, H − 25, H − 10, deux veilles), 3 minutes d'avance pendant le suivi, compte rendu relu après la fin : un réveil perdu est couvert. Bilan :
+  `Docs/lots/lot-publication-jeu-6.md`.
+
 ## Scène de l'accueil : retours 11 à 19 (PR #55, #57, #62, #63, #66, #68 à #70, #73)
 - Zombie corrigé (épaules, bras qui griffe, bouche qui s'ouvre quand il tend le bras), **personnage 2 en militaire**, zombie tourné vers le
   personnage 1.

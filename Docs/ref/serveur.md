@@ -252,8 +252,11 @@ avec valeur par défaut : `GITHUB_DEPOT` (`Nowyyy/Z-Survival-Website`), `GITHUB_
 `projects/z-survival-website/locations/europe-west3/queues/publication-jeu`), posées par `installer-gcp.sh --publication-jeu` ; hors production seulement
 (banc) : `REVEILS_API`, `METADONNEES_URL`, `TACHE_CLES_URL`.
 **Réveils ponctuels** (lot publication-jeu-4, `serveur/src/reveils.js`) : file Cloud Tasks `publication-jeu` (europe-west3, sinon europe-west1 ; 3 essais
-par réveil). **Aucun réveil quand rien n'est planifié** ; sortie planifiée → un réveil à H − 30 (et une veille par jour si c'est à plus de 24 h) ; demande
-envoyée ou en cours, essai, envoi incertain, site à retenir → un réveil par minute jusqu'à la fin ; recalcul après chaque action de la rubrique Jeu, chaque
+par réveil). **Aucun réveil quand rien n'est planifié** ; lot publication-jeu-6 : réveils **programmés d'avance**, pour qu'un réveil perdu soit couvert par
+les suivants : sortie planifiée → H − 60 (pré-contrôle de la liaison), H − 30 (envoi), H − 25 et H − 10 (envoi ou « trop tard »), et les deux prochaines veilles
+quotidiennes calées sur H − 60 (à 29 jours au plus) ; demande envoyée ou en cours (jusqu'à H + 15, essai : 45 min), envoi incertain, site à retenir, compte
+rendu attendu (15 min après la fin de l'exécution), H − 30 passé sans envoi → **les 3 minutes suivantes** toujours programmées ; demande encore en cours
+après H + 15 → toutes les 5 min (deux d'avance), jusqu'à 24 h ; recalcul après chaque action de la rubrique Jeu, chaque
 réglage de l'accueil et à la fin de chaque réveil. Nom de tâche fixé par la minute visée (deux demandes → une tâche) ; jamais de suppression (un réveil
 devenu inutile ne fait rien). Le serveur lit son jeton d'accès sur le serveur de métadonnées de Google et n'a que le droit d'ajouter des tâches à cette
 file (`roles/cloudtasks.enqueuer` sur la file, `roles/iam.serviceAccountUser` sur `planificateur-site`, qui n'a aucun rôle). Environ 30 à 50 appels

@@ -490,6 +490,7 @@ export async function echeance(acces, db, journal, maintenant, site = null) {
       bilan.suivies += 1;
     }
   }
+  await relireComptesRendus(acces, db, maintenant);
   if (site) await protegerSite(db, journal, site, maintenant);
   return bilan;
 }
@@ -649,62 +650,114 @@ export async function lireVersionPrete(acces) {
   return { pret: { version: ligne.version, pr: pr.numero, sha: ligne.sha, le: ligne.le }, pr, ci, raison: null };
 }
 
-// ---------- Réveils ponctuels (lot publication-jeu-4) ----------
+// ---------- Réveils ponctuels (lots publication-jeu-4 et -6) ----------
+// Lot publication-jeu-6 : les réveils ne forment plus une chaîne fragile (chaque réveil ne programmant que le suivant). Pour une sortie planifiée,
+// tous les réveils clés sont programmés d'avance (H − 60, H − 30, H − 25, H − 10) ; pendant le suivi, les 3 minutes suivantes sont toujours
+// programmées ; les veilles sont calées sur l'heure de la sortie (deux d'avance). Un réveil perdu (serveur indisponible, 3 essais manqués de
+// Cloud Tasks) est donc couvert par les suivants, déjà programmés. Noms de tâche fixés par la minute : jamais de doublon.
 
-const VEILLE_MS = 24 * 3600 * 1000; // sortie planifiée à plus de 24 h : une veille par jour (rattrape un accueil changé sur GitHub, un réveil perdu)
+const MIN = 60 * 1000;
+const JOUR = 24 * 3600 * 1000;
+export const AVANCE_CONTROLE_MS = 60 * MIN; // pré-contrôle à H − 60 (accueil changé directement sur GitHub : encore le temps de suivre)
+export const SUIVI_MINUTE_APRES_MS = 15 * MIN; // suivi à la minute jusqu'à H + 15 (essai : 45 min après sa création), puis toutes les 5 min
+export const SUIVI_MAX_MS = JOUR; // au-delà de 24 h, plus de réveil de suivi (la rubrique de l'admin suit encore à chaque lecture)
+export const COMPTE_RENDU_MS = 15 * MIN; // exécution terminée sans compte rendu : relu à la minute pendant 15 min
+const HORIZON_MS = 29 * JOUR; // Cloud Tasks refuse un réveil à plus de 30 jours
+const plafond = (ms) => Math.ceil(ms / MIN) * MIN;
 
 /**
- * Prochain réveil nécessaire (instant ms, minute pleine), ou null quand il n'y a rien à faire (le serveur dort) :
- * - demande envoyée ou en cours (sortie ou essai), envoi pris mais pas abouti (verrou, incertain), essai pas encore parti, site à retenir
- *   → dans une minute ;
- * - sortie planifiée pas encore envoyée → à H − 30, ou dans 24 h si H − 30 est plus loin (veille quotidienne) ;
- * - sinon → null.
+ * Réveils nécessaires (instants ms, minutes pleines, à venir, triés), vide quand il n'y a rien à faire (le serveur dort) :
+ * - suivi à la minute (les 3 minutes suivantes) : demande envoyée ou en cours jusqu'à H + 15 (essai : 45 min), envoi pris mais pas abouti,
+ *   essai pas encore parti, site à retenir, compte rendu attendu (15 min après la fin), sortie planifiée dont H − 30 est passé (envoi ou « trop tard ») ;
+ * - suivi lent (deux multiples de 5 min) : demande toujours en cours après H + 15, jusqu'à 24 h ;
+ * - sortie planifiée pas encore envoyée : H − 60, H − 30, H − 25, H − 10 (ceux à venir, à 29 jours au plus) et les deux prochaines veilles
+ *   quotidiennes calées sur H − 60 (H − 60 − 24 h, − 48 h…).
  */
-export async function prochainReveil(db, maintenant) {
-  const dansUneMinute = Math.ceil((maintenant + MINUTE_REVEIL) / MINUTE_REVEIL) * MINUTE_REVEIL;
+export async function reveilsNecessaires(db, maintenant) {
+  const ilYa = (ms) => iso(maintenant - ms).replace(/\.\d{3}Z$/, 'Z');
   const lignes = enObjets(await db.execute("SELECT * FROM publications_jeu WHERE statut IN ('planifie', 'envoye', 'en_cours')"));
-  if (lignes.some((p) => p.statut !== 'planifie' || p.essai === 1 || p.envoi_verrou_le)) return dansUneMinute;
+  const base = (p) => (p.essai === 1 ? Date.parse(p.cree_le) : Date.parse(p.heure_utc));
+  const fenetre = (p) => (p.essai === 1 ? 45 * MIN : SUIVI_MINUTE_APRES_MS);
+  const suivis = lignes.filter((p) => p.statut !== 'planifie' || p.essai === 1 || p.envoi_verrou_le);
+  const sortie = lignes.find((p) => p.essai === 0 && p.statut === 'planifie' && !p.envoi_verrou_le);
   const [proteger] = enObjets(await db.execute({
     sql: `SELECT id FROM publications_jeu WHERE essai = 0 AND liaison_source IS NOT NULL AND (site_protection IS NULL OR site_protection = 'echec')
           AND (statut = 'echoue' OR (statut = 'annule' AND annulation_demandee_le IS NULL AND envoye_le IS NOT NULL)) AND heure_utc > ? LIMIT 1`,
-    args: [iso(maintenant).replace(/\.\d{3}Z$/, 'Z')],
+    args: [ilYa(0)],
   }));
-  if (proteger) return dansUneMinute;
-  const sortie = lignes.find((p) => p.essai === 0 && p.statut === 'planifie');
-  if (!sortie) return null;
-  const envoi = Date.parse(sortie.heure_utc) - AVANCE_ENVOI_MS;
-  if (envoi <= maintenant) return dansUneMinute;
-  return Math.ceil(Math.min(envoi, maintenant + VEILLE_MS) / MINUTE_REVEIL) * MINUTE_REVEIL;
+  const [compteRendu] = enObjets(await db.execute({
+    sql: `SELECT id FROM publications_jeu WHERE statut IN ('publie', 'echoue', 'annule') AND run_id IS NOT NULL AND compte_rendu IS NULL
+          AND termine_le > ? LIMIT 1`,
+    args: [iso(maintenant - COMPTE_RENDU_MS)],
+  }));
+  const parMinute = suivis.some((p) => maintenant < base(p) + fenetre(p)) || Boolean(proteger) || Boolean(compteRendu)
+    || (sortie && Date.parse(sortie.heure_utc) - AVANCE_ENVOI_MS <= maintenant);
+  const cibles = new Set();
+  if (parMinute) {
+    const m = plafond(maintenant + 1);
+    [m, m + MIN, m + 2 * MIN].forEach((x) => cibles.add(x));
+  } else if (suivis.some((p) => maintenant < base(p) + SUIVI_MAX_MS)) {
+    const c = Math.ceil((maintenant + 1) / (5 * MIN)) * 5 * MIN;
+    [c, c + 5 * MIN].forEach((x) => cibles.add(x));
+  }
+  if (sortie) {
+    const h = Date.parse(sortie.heure_utc);
+    const controle = h - AVANCE_CONTROLE_MS;
+    for (const x of [controle, h - AVANCE_ENVOI_MS, h - 25 * MIN, h - 10 * MIN]) {
+      if (x > maintenant && x <= maintenant + HORIZON_MS) cibles.add(plafond(x));
+    }
+    // Veilles calées sur H − 60 (H − 60 − n·24 h) : les deux prochaines, toujours programmées d'avance.
+    const n = Math.floor((controle - maintenant - 1) / JOUR);
+    [n, n - 1].filter((k) => k >= 1).map((k) => controle - k * JOUR)
+      .filter((x) => x > maintenant && x <= maintenant + HORIZON_MS).forEach((x) => cibles.add(plafond(x)));
+  }
+  return [...cibles].filter((x) => x > maintenant).sort((a, b) => a - b);
 }
-const MINUTE_REVEIL = 60 * 1000;
 
 /**
- * S'assure qu'un réveil est programmé pour le prochain instant nécessaire : rien si aucun n'est nécessaire, ou si un réveil à venir est déjà
- * programmé à cette minute ou avant (il recalculera la suite). Retour : { prochain: ISO | null, resultat }.
+ * S'assure que chaque réveil nécessaire est programmé (une seule fois par minute : table reveils, puis nom de tâche chez Cloud Tasks).
+ * Retour : { prochain: ISO | null, resultat: rien | deja | cree | existant | erreur | non_configure, reveils: [ISO…] }.
  */
 export async function assurerReveil(db, reveils, journal, maintenant) {
-  const maintenantIso = iso(maintenant);
-  await db.execute({ sql: 'DELETE FROM reveils WHERE le < ?', args: [iso(maintenant - 24 * 3600 * 1000)] });
-  const cible = await prochainReveil(db, maintenant);
-  // Rien à faire : aucun réveil utile (un réveil devenu inutile peut encore être programmé : il s'exécutera sans rien faire).
-  if (cible === null) return { prochain: null, resultat: 'rien' };
-  const cibleIso = iso(cible);
-  const [deja] = enObjets(await db.execute({ sql: 'SELECT le FROM reveils WHERE le > ? AND le <= ? ORDER BY le LIMIT 1', args: [maintenantIso, cibleIso] }));
-  if (deja) return { prochain: deja.le, resultat: 'deja' };
-  const r = await reveils.programmer(cible);
-  if (r.resultat === 'cree' || r.resultat === 'existant') {
-    await db.execute({ sql: 'INSERT OR IGNORE INTO reveils (le, nom, cree_le) VALUES (?, ?, ?)', args: [cibleIso, String(cible / MINUTE_REVEIL), maintenantIso] });
-    if (r.resultat === 'cree') journal.info('Publication du jeu : réveil programmé', { le: cibleIso });
-    return { prochain: cibleIso, resultat: r.resultat };
+  await db.execute({ sql: 'DELETE FROM reveils WHERE le < ?', args: [iso(maintenant - JOUR)] });
+  const cibles = await reveilsNecessaires(db, maintenant);
+  if (cibles.length === 0) return { prochain: null, resultat: 'rien', reveils: [] };
+  const etats = [];
+  let premierOk = null;
+  for (const cible of cibles) {
+    const cibleIso = iso(cible);
+    const [deja] = enObjets(await db.execute({ sql: 'SELECT le FROM reveils WHERE le = ?', args: [cibleIso] }));
+    if (deja) { etats.push('deja'); premierOk ??= cibleIso; continue; }
+    const r = await reveils.programmer(cible);
+    etats.push(r.resultat);
+    if (r.resultat === 'cree' || r.resultat === 'existant') {
+      await db.execute({ sql: 'INSERT OR IGNORE INTO reveils (le, nom, cree_le) VALUES (?, ?, ?)', args: [cibleIso, String(cible / MIN), iso(maintenant)] });
+      if (r.resultat === 'cree') journal.info('Publication du jeu : réveil programmé', { le: cibleIso });
+      premierOk ??= cibleIso;
+    } else if (r.resultat === 'erreur') {
+      journal.avertissement('Publication du jeu : réveil non programmé', { le: cibleIso, detail: r.detail });
+    }
   }
-  if (r.resultat === 'erreur') journal.avertissement('Publication du jeu : réveil non programmé', { le: cibleIso, detail: r.detail });
-  return { prochain: null, resultat: r.resultat, voulu: cibleIso };
+  const resultat = etats.includes('non_configure') ? 'non_configure' : etats.includes('erreur') ? 'erreur'
+    : etats.includes('cree') ? 'cree' : etats.includes('existant') ? 'existant' : 'deja';
+  // Prochain réveil affiché : le premier nécessaire, s'il est bien programmé (sinon null : l'admin signale le problème).
+  return { prochain: premierOk === iso(cibles[0]) ? premierOk : null, resultat, reveils: cibles.map((x) => iso(x)) };
 }
 
-/** Prochain réveil programmé (ISO) ou null. */
-export async function lireProchainReveil(db, maintenant) {
-  const [r] = enObjets(await db.execute({ sql: 'SELECT le FROM reveils WHERE le > ? ORDER BY le LIMIT 1', args: [iso(maintenant)] }));
-  return r?.le ?? null;
+/** Exécutions terminées dont le compte rendu (commentaire du mécanisme sur la PR) n'était pas encore là : relu pendant 15 minutes. */
+export async function relireComptesRendus(acces, db, maintenant) {
+  const lignes = enObjets(await db.execute({
+    sql: `SELECT * FROM publications_jeu WHERE statut IN ('publie', 'echoue', 'annule') AND run_id IS NOT NULL AND compte_rendu IS NULL
+          AND termine_le > ?`,
+    args: [iso(maintenant - COMPTE_RENDU_MS)],
+  }));
+  for (const pub of lignes) {
+    const cr = await lireCompteRendu(acces, pub);
+    if (cr) {
+      await modifier(db, pub.id, maintenant, { compte_rendu: cr });
+      await noter(db, pub.id, maintenant, 'compte_rendu', 'Compte rendu du mécanisme reçu sur la Pull Request.');
+    }
+  }
 }
 
 // ---------- Réponses pour l'admin ----------
