@@ -42,8 +42,7 @@
   première minute ≥ H − 30 (verrou SQL : une seule fois), « échoué : trop tard » après H − 11, suivi de l'exécution ensuite. Tests à horloge simulée (été, hiver).
 - **C — Admin** : rubrique **Jeu** du menu (même style) : champs, hash pré-rempli depuis la PR (à confirmer), date et heure de Paris + UTC ; **liaison** :
   « Reprendre l'heure de l'accueil programmé » ici, « Reprendre l'heure de la sortie du jeu » dans Accueil, alerte si les deux heures divergent ;
-  essai à blanc ; états ; Annuler ; récapitulatif à confirmer. Essai de bout en bout contre un **double local** du mécanisme (banc `outils/admin/banc.mjs`).
-- **D — Bilan** `Docs/lots/lot-publication-jeu.md`, renvois (`CLAUDE.md`, `Docs/ref/admin.md`, `Docs/ref/serveur.md`).
+  essai à blanc ; états ; Annuler ; récapitulatif à confirmer. Essai de bout en bout contre un **double local** du mécanisme (banc `outils/admin/banc.mjs`). **D — Bilan** `Docs/lots/lot-publication-jeu.md`, renvois (`CLAUDE.md`, `Docs/ref/admin.md`, `Docs/ref/serveur.md`).
 
 ## États et gestes
 Brouillon → **Planifié** → **Envoyé** (H − 30) → **En cours** (le mécanisme attend l'heure) → **Publié** ; ou **Échoué** (étape, raison, lien) ; ou **Annulé**.
