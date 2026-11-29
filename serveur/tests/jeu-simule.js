@@ -12,7 +12,7 @@
 const MOTIF_HEURE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/;
 
 export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () => Date.now(), avance = 'manuel', prs = {} } = {}) {
-  const etat = { envois: [], runs: [], commentaires: [], annulations: [], panne: 0, coupure: 0, perte: 0, recus: new Set(), appels: [], prs };
+  const etat = { envois: [], runs: [], commentaires: [], annulations: [], ci: [], panne: 0, coupure: 0, perte: 0, recus: new Set(), appels: [], prs };
   let prochainRun = 9000;
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const json = (corps, status = 200) => Response.json(corps, { status });
@@ -69,10 +69,20 @@ export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () 
       return new Response(null, { status: 204 });
     }
     let m;
+    // Lot publication-jeu-2 : Pull Requests ouvertes dev → main (pr.ouverte !== false, pr.branche ?? 'dev').
+    if (chemin === '/pulls' && methode === 'GET') {
+      const tete = (url.searchParams.get('head') ?? '').split(':').pop();
+      const liste = Object.entries(etat.prs).filter(([, pr]) => pr.ouverte !== false && (pr.branche ?? 'dev') === tete && url.searchParams.get('base') === 'main');
+      return json(liste.map(([n, pr]) => ({ number: Number(n), title: pr.titre, state: 'open', head: { sha: pr.sha, ref: pr.branche ?? 'dev' }, base: { ref: 'main' },
+        html_url: `https://github.com/${depot}/pull/${n}` })));
+    }
     if ((m = /^\/pulls\/(\d+)$/.exec(chemin))) {
       const pr = etat.prs[m[1]];
       return pr ? json({ number: Number(m[1]), title: pr.titre, state: 'open', merged_at: null, head: { sha: pr.sha, ref: pr.branche ?? 'lot-9m' },
         base: { ref: 'main' }, html_url: `https://github.com/${depot}/pull/${m[1]}` }) : json({ message: 'Not Found' }, 404);
+    }
+    if (chemin === '/actions/runs' && methode === 'GET' && url.searchParams.get('head_sha')) { // CI du jeu (Tests, Pages) sur un hash
+      return json({ workflow_runs: etat.ci.filter((r) => r.head_sha === url.searchParams.get('head_sha')) });
     }
     if (chemin === '/actions/runs' && methode === 'GET') {
       const evenement = url.searchParams.get('event');
@@ -102,7 +112,10 @@ export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () 
       return json(vue(run));
     }
     if ((m = /^\/issues\/(\d+)\/comments$/.exec(chemin))) {
-      return json(etat.commentaires.filter((c) => c.pr === Number(m[1])).map((c, i) => ({ id: i + 1, body: c.body, created_at: c.created_at })));
+      if (Number(url.searchParams.get('page') ?? 1) > 1) return json([]);
+      return json(etat.commentaires.filter((c) => c.pr === Number(m[1])).map((c, i) => ({
+        id: i + 1, body: c.body, created_at: c.created_at, updated_at: c.created_at, author_association: c.association ?? 'NONE',
+      })));
     }
     return json({ message: 'Not Found' }, 404);
   };
@@ -123,6 +136,8 @@ export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () 
     etat.runs.push(run);
   }
 
+  /** Commentaire posé sur une PR par un compte d'association donnée (OWNER, COLLABORATOR, NONE…). */
+  etat.commenter = (pr, body, association = 'OWNER') => { etat.commentaires.push({ pr, body, association, created_at: iso(maintenant()) }); };
   etat.terminer = (conclusion = 'success', etape = null) => { const r = etat.runs.at(-1); terminer(r, conclusion, etape); };
   etat.demarrer = () => { etat.runs.at(-1).status = 'in_progress'; };
   return etat;

@@ -254,6 +254,7 @@
         <p class="admin-accueil-version" id="accueil-version" role="status">…</p>
         <p class="admin-aide" id="accueil-detail"></p>
         <p class="admin-accueil-programme" id="accueil-programme" hidden></p>
+        <p class="admin-aide" id="accueil-lien-jeu" hidden></p>
         <div class="admin-actions">
           <button class="admin-bouton" id="accueil-annuler-programmation" type="button" hidden>Annuler la programmation</button>
         </div>
@@ -337,8 +338,10 @@
           </label>
         </div>
         <div class="admin-jeu-boutons">
+          <button class="admin-bouton" id="jeu-recuperer" type="button">Récupérer la version prête</button>
           <button class="admin-bouton admin-bouton-discret" id="jeu-lire-pr" type="button">Lire la Pull Request</button>
         </div>
+        <p class="admin-aide" id="jeu-pret-info" aria-live="polite"></p>
         <p class="admin-aide" id="jeu-pr-info" aria-live="polite"></p>
         <label class="admin-champ">
           <span class="admin-etiquette">Hash validé (40 caractères)</span>

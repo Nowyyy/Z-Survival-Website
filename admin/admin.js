@@ -1942,6 +1942,7 @@ function rendreAccueil() {
   $('accueil-programmer').textContent = Number.isFinite(prevu) ? 'Modifier la programmation' : 'Programmer';
   rendreApercuAccueil();
   rendreRecapAccueil();
+  rendreLienJeuAccueil();
 }
 
 async function ouvrirAccueil({ garde = null } = {}) {
@@ -2041,7 +2042,8 @@ $('accueil-programmer').addEventListener('click', (e) => {
     `Programmation enregistrée : l’accueil « ${titreVersion(cible)} » apparaîtra ${quandParis(ms)}.`, e.currentTarget);
 });
 $('accueil-annuler-programmation').addEventListener('click', (e) => {
-  if (!window.confirm(`Annuler la programmation ? « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » restera montrée au public.`)) return;
+  const jeuLie = !$('accueil-lien-jeu').hidden && jeuPourAccueil ? `\n\nLa sortie du jeu ${jeuPourAccueil.version} liée restera planifiée (une alerte s’affichera dans la rubrique Jeu).` : '';
+  if (!window.confirm(`Annuler la programmation ? « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » restera montrée au public.${jeuLie}`)) return;
   enregistrerAccueil({ versionActive: accueilEtat?.versionActive ?? 'v1', bascule: null },
     `Programmation annulée : « ${titreVersion(accueilEtat?.versionAffichee ?? 'v1')} » reste montrée au public.`, e.currentTarget);
 });
@@ -2131,14 +2133,28 @@ function construireDemande(p, { complet = false } = {}) {
   if (complet) ligne(bloc, 'Hash', p.sha ?? '—').classList.add('admin-jeu-hash');
   if (p.liaison) {
     let texte = p.liaison.libelle ?? p.liaison.source;
-    if (p.liaison.alignee === true) texte += ' — même minute ✔';
+    const enAttente = p.statut === 'planifie' && !p.envoi_incertain;
+    if (p.liaison.alignee === true) texte += enAttente ? ' — même minute ✔ (la sortie suit son heure si elle change)' : ' — même minute ✔';
     else if (p.liaison.alignee === false) {
       const a = Date.parse(p.liaison.actuelle);
-      texte += Number.isFinite(a) ? ` — attention : elle est maintenant programmée ${quandParis(a)}` : ' — attention : elle n’est plus programmée';
+      texte += Number.isFinite(a) ? ` — attention : elle est maintenant programmée ${quandParis(a)}` : ' — attention : elle n’est plus programmée (la sortie du jeu reste planifiée)';
+      if (Number.isFinite(a) && p.liaison.etat === 'decalee_proche') texte += ' ; moins de 40 minutes d’avance, la sortie n’a pas bougé';
+      if (Number.isFinite(a) && p.liaison.etat === 'decalee_envoyee') texte += ' ; la demande est déjà partie, la sortie ne peut plus bouger';
     }
     const v = ligne(bloc, 'Liée à', texte);
     v.classList.add('admin-jeu-liaison');
     if (p.liaison.alignee === false) v.classList.add('admin-jeu-probleme');
+  }
+  const SITE = {
+    retire: 'Programmation de l’accueil retirée : le site ne changera pas.',
+    garde: 'Programmation de l’accueil gardée.',
+    sans_objet: 'L’accueil n’était plus programmé à cette minute.',
+    trop_tard: 'Trop tard pour retenir le site (moins de 5 minutes) : il changera quand même.',
+    echec: 'Retrait de la programmation de l’accueil impossible pour l’instant : nouvel essai chaque minute.',
+  };
+  if (p.site_protection && SITE[p.site_protection]) {
+    const v = ligne(bloc, 'Site', SITE[p.site_protection]);
+    if (['trop_tard', 'echec'].includes(p.site_protection)) v.classList.add('admin-jeu-probleme');
   }
   if (p.envoi_incertain && p.statut === 'planifie') ligne(bloc, 'Envoi', 'Réponse incertaine de GitHub : nouvelle tentative dans 2 minutes, après recherche de l’exécution.');
   if (p.etape) ligne(bloc, p.statut === 'echoue' ? 'Étape en échec' : 'Étape', p.etape);
@@ -2232,6 +2248,7 @@ function rendreJeu() {
   }
   $('jeu-essai').disabled = !e.configure;
   $('jeu-lire-pr').disabled = !e.configure;
+  $('jeu-recuperer').disabled = !e.configure;
   $('jeu-planifier').disabled = !e.configure || Boolean(e.active);
   $('jeu-titre-formulaire').textContent = e.active ? 'Essai à blanc (une sortie est déjà planifiée)' : 'Nouvelle sortie';
   remplirLiaisons();
@@ -2271,6 +2288,7 @@ async function ouvrirJeu({ garde = null } = {}) {
   remplirLiaisons();
   remplirFormulaireJeu(garde ?? lu.brouillon ?? {});
   $('jeu-pr-info').textContent = '';
+  $('jeu-pret-info').textContent = '';
   $('jeu-date').min = isoParis(Date.now()).slice(0, 10);
   referenceJeu = garde ? JSON.stringify({}) : JSON.stringify(lireFormulaireJeu());
   erreurDans('erreur-jeu', null);
@@ -2334,6 +2352,37 @@ async function envoyerJeu(chemin, corps, bouton, message) {
   }
 }
 
+// Lot publication-jeu-2 : version prête validée par l'agent du jeu (ligne « PRÊT À PLANIFIER » sur la PR dev → main) ; rien n'est rempli sans elle.
+const LIBELLES_CI = { reussi: 'réussi', echoue: 'en échec', en_cours: 'en cours', absent: 'introuvable' };
+async function recupererVersionPrete() {
+  const b = $('jeu-recuperer');
+  const info = $('jeu-pret-info');
+  b.disabled = true;
+  delete info.dataset.probleme;
+  try {
+    const r = await appel('GET', '/api/admin/jeu/pret');
+    if (!r.pret) {
+      info.dataset.probleme = '';
+      info.textContent = `Rien de prêt : ${r.raison}`;
+      return;
+    }
+    $('jeu-version').value = r.pret.version;
+    $('jeu-pr').value = String(r.pret.pr);
+    $('jeu-sha').value = r.pret.sha;
+    const ci = r.ci ? `Tests ${LIBELLES_CI[r.ci.tests]}, Pages ${LIBELLES_CI[r.ci.pages]}` : 'état de la CI illisible';
+    if (!r.ci || r.ci.tests !== 'reussi' || r.ci.pages !== 'reussi') info.dataset.probleme = '';
+    const le = Date.parse(r.pret.le);
+    info.textContent = `Validé par l’agent du jeu${Number.isFinite(le) ? ` (${dateCourte(r.pret.le)})` : ''} : ${r.pret.version}, Pull Request n° ${r.pret.pr} « ${r.pr?.titre ?? ''} », hash ${r.pret.sha}. CI sur ce hash : ${ci}.`;
+    $('jeu-pr-info').textContent = '';
+    erreurDans('erreur-jeu', null);
+    rendreHeuresJeu();
+  } catch (err) {
+    if (!(err instanceof ErreurSession)) erreurDans('erreur-jeu', messageErreur(err));
+  } finally {
+    b.disabled = !jeuEtat?.configure;
+  }
+}
+$('jeu-recuperer').addEventListener('click', recupererVersionPrete);
 $('jeu-lire-pr').addEventListener('click', lirePrJeu);
 $('jeu-pr').addEventListener('change', () => { if (jeuEtat?.configure && /^\d{1,7}$/.test($('jeu-pr').value.trim()) && !$('jeu-sha').value.trim()) lirePrJeu(); });
 ['jeu-date', 'jeu-heure'].forEach((id) => $(id).addEventListener('input', rendreHeuresJeu));
@@ -2408,8 +2457,19 @@ $('jeu-annuler').addEventListener('click', (e) => {
     ? `Annuler la planification de ${p.version} ? Rien n’a encore été envoyé au jeu.`
     : `Annuler la sortie de ${p.version} ? La demande est déjà partie : l’exécution du mécanisme du jeu sera arrêtée avant l’heure.`;
   if (!window.confirm(texte)) return;
-  envoyerJeu(`/api/admin/jeu/${p.id}/annuler`, undefined, e.currentTarget, (r) => (r.publication?.statut === 'annule'
-    ? `Sortie de ${p.version} annulée.` : 'Annulation demandée à GitHub : l’état se met à jour dans quelques instants.'));
+  // Lot publication-jeu-2 : sortie liée à l'accueil, encore programmé à la même minute → demander à chaque fois s'il faut le retirer aussi.
+  let corps;
+  if (p.liaison && p.liaison.alignee !== false) {
+    const retirer = window.confirm(`Retirer aussi le changement programmé de l’accueil (${p.liaison.libelle ?? 'publication du site liée'}, ${quandParis(Date.parse(p.heure_utc))}) ?
+
+OK : oui, le site ne changera pas.
+Annuler : non, le site changera quand même à cette heure.`);
+    corps = { retirer_accueil: retirer };
+  }
+  envoyerJeu(`/api/admin/jeu/${p.id}/annuler`, corps, e.currentTarget, (r) => {
+    const site = corps?.retirer_accueil ? (r.publication?.site_protection === 'retire' ? ' Le changement de l’accueil est retiré.' : ' Le changement de l’accueil n’a pas pu être retiré : voir la rubrique Accueil.') : '';
+    return (r.publication?.statut === 'annule' ? `Sortie de ${p.version} annulée.` : 'Annulation demandée à GitHub : l’état se met à jour dans quelques instants.') + site;
+  });
 });
 $('jeu-actualiser').addEventListener('click', async () => {
   try {
@@ -2428,6 +2488,17 @@ async function lireJeuPourAccueil() {
   } catch { jeuPourAccueil = null; }
   $('accueil-jeu').hidden = !jeuPourAccueil || $('accueil-carte-programmer').hidden;
   if (jeuPourAccueil) $('accueil-jeu-texte').textContent = `Jeu ${jeuPourAccueil.version} : sortie ${quandParis(Date.parse(jeuPourAccueil.heure_utc))}.`;
+  rendreLienJeuAccueil();
+}
+/** Rappel dans « Ce que voit le public » (lot publication-jeu-2) : programmation de l'accueil liée à la sortie du jeu. */
+function rendreLienJeuAccueil() {
+  const p = jeuPourAccueil;
+  const liee = Boolean(p?.liaison?.source === 'accueil' && accueilEtat?.bascule);
+  $('accueil-lien-jeu').hidden = !liee;
+  if (!liee) return;
+  $('accueil-lien-jeu').textContent = p.statut === 'planifie' && !p.envoi_incertain
+    ? `Liée à la sortie du jeu ${p.version} : reprogrammer l’accueil déplace aussi la sortie du jeu (à 40 minutes d’avance au moins) ; annuler la programmation ne l’annule pas.`
+    : `Liée à la sortie du jeu ${p.version}, déjà envoyée au jeu : elle ne bougera plus, même si l’accueil est reprogrammé ou annulé.`;
 }
 $('accueil-depuis-jeu').addEventListener('click', () => {
   if (!jeuPourAccueil) return;

@@ -58,10 +58,29 @@ await ouvrirDepuisListe(page, 'jeu');
 await page.waitForSelector('#ecran-jeu:not([hidden])');
 verifier(await page.isHidden('#jeu-jeton-absent'), 'jeton du jeu rangé : pas d’alerte « jeton absent »');
 verifier((await page.textContent('#jeu-statut')).includes('Aucune sortie planifiée'), 'état : aucune sortie planifiée');
+
+// Lot publication-jeu-2 : « Récupérer la version prête » (ligne « PRÊT À PLANIFIER » de l'agent du jeu sur la PR dev → main).
+const attendreInfo = (texte) => page.waitForFunction((t) => document.getElementById('jeu-pret-info').textContent.includes(t), texte);
+await page.click('#jeu-recuperer');
+await attendreInfo('Rien de prêt');
+verifier(await page.inputValue('#jeu-version') === '' && await page.inputValue('#jeu-sha') === '', 'version prête : sans ligne « PRÊT À PLANIFIER », rien n’est rempli et la raison s’affiche');
+banc.jeu.commenter(PR, `PRÊT À PLANIFIER version=v0.9 sha=${SHA}`, 'NONE');
+await page.evaluate(() => { document.getElementById('jeu-pret-info').textContent = ''; });
+await page.click('#jeu-recuperer');
+await attendreInfo('Rien de prêt');
+verifier(await page.inputValue('#jeu-version') === '', 'version prête : ligne écrite par un inconnu ignorée');
+banc.jeu.commenter(PR, `Contrôle : PRÊT À PUBLIER.\nPRÊT À PLANIFIER version=v0.9 sha=${SHA}`, 'OWNER');
+banc.jeu.ci.push({ name: 'Tests', head_sha: SHA, status: 'completed', conclusion: 'success', created_at: new Date().toISOString() },
+  { name: 'Pages', head_sha: SHA, status: 'completed', conclusion: 'success', created_at: new Date().toISOString() });
+await page.click('#jeu-recuperer');
+await attendreInfo('Validé par l’agent du jeu');
+verifier(await page.inputValue('#jeu-version') === 'v0.9' && await page.inputValue('#jeu-pr') === String(PR) && await page.inputValue('#jeu-sha') === SHA
+  && (await page.textContent('#jeu-pret-info')).includes('Tests réussi, Pages réussi'), 'version prête validée : version, Pull Request et hash remplis, CI affichée');
+
 await page.fill('#jeu-version', 'v0.9');
 await page.fill('#jeu-pr', String(PR));
 await page.click('#jeu-lire-pr');
-await page.waitForFunction((s) => document.getElementById('jeu-sha').value === s, SHA);
+await page.waitForFunction((s) => document.getElementById('jeu-sha').value === s && document.getElementById('jeu-pr-info').textContent.includes('Hash de tête'), SHA);
 verifier(true, 'hash pré-rempli depuis la tête de la Pull Request');
 verifier((await page.textContent('#jeu-pr-info')).includes('Lot 9m — v0.9'), 'titre de la Pull Request affiché');
 
@@ -115,10 +134,19 @@ const passee = await banc.api('POST', '/api/admin/jeu/planifier', { jeton, corps
 verifier(passee.statut === 400, 'heure passée refusée (400)');
 await capture(page, 'jeu-planifie-375');
 
+// Lot publication-jeu-2 : l'accueil reprogrammé une heure plus tard, la sortie du jeu suit.
+const plusTard = isoParis(sortie + 3600 * 1000);
+const a2 = await banc.api('GET', '/api/admin/accueil', { jeton });
+await banc.api('PUT', '/api/admin/accueil', { jeton, corps: { versionActive: 'v1', bascule: { version: 'v2', le: plusTard }, sha: a2.json.sha } });
+await page.click('#jeu-actualiser');
+await page.waitForFunction((h) => document.getElementById('jeu-active').textContent.includes(h), plusTard.slice(11, 16));
+verifier((await page.textContent('#jeu-active')).includes('même minute ✔'), `accueil reprogrammé : la sortie du jeu suit sa nouvelle heure (${plusTard.slice(11, 16)}), toujours à la même minute`);
+
 // Rubrique Accueil : reprendre l'heure de la sortie du jeu.
 await ouvrirDepuisListe(page, 'accueil');
 await page.waitForSelector('#accueil-jeu:not([hidden])');
 verifier((await page.textContent('#accueil-jeu-texte')).includes('v0.9'), 'Accueil : « Reprendre l’heure de la sortie du jeu » proposé');
+verifier(await page.isVisible('#accueil-lien-jeu') && (await page.textContent('#accueil-lien-jeu')).includes('déplace aussi la sortie du jeu'), 'Accueil : rappel de la liaison avec la sortie du jeu');
 await ouvrirDepuisListe(page, 'jeu');
 await page.waitForSelector('#ecran-jeu:not([hidden])');
 
@@ -135,7 +163,10 @@ verifier(banc.jeu.envois.length === avantTache, 'aucun envoi supplémentaire');
 const appelsAvant = banc.jeu.appels.filter((a) => a.methode === 'POST').length;
 await page.click('#jeu-annuler');
 await page.waitForSelector('#jeu-carte-active', { state: 'hidden' });
-verifier(dialogues.at(-1).includes('Rien n’a encore été envoyé'), 'confirmation avant l’annulation');
+verifier(dialogues.some((d) => d.includes('Rien n’a encore été envoyé')), 'confirmation avant l’annulation');
+verifier(dialogues.at(-1).includes('Retirer aussi le changement programmé de l’accueil'), 'annulation d’une sortie liée : on demande s’il faut retirer aussi l’accueil');
+const apresAnnul = await banc.api('GET', '/api/admin/accueil', { jeton: await banc.connecter() });
+verifier(apresAnnul.json.bascule === null, 'réponse « oui » : la programmation de l’accueil est retirée');
 verifier((await page.textContent('#jeu-historique')).includes('Annulé'), 'annulée : visible dans les sorties précédentes');
 verifier(banc.jeu.appels.filter((a) => a.methode === 'POST').length === appelsAvant, 'annulation avant l’envoi : aucun appel au jeu');
 verifier(!(await page.isDisabled('#jeu-planifier')), 'une nouvelle sortie peut être planifiée');
