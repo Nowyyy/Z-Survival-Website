@@ -11,7 +11,10 @@ haut de l'écran**, sous la barre « Administration », même quand on fait déf
 
 **Sur ordinateur** (écran de 1100 px de large ou plus), l'admin occupe toute la largeur de l'écran ; sur téléphone et tablette, rien ne
 change :
-- **Articles** : « Pages du site » dans une colonne à gauche, toujours visible ; les articles en grille à droite.
+- **Menu à gauche, toujours visible**, quel que soit l'écran : **À propos**, **Bandeau d'alerte**, **Partage**, **Armes**, **Accueil**,
+  **Articles**. L'écran affiché y est marqué en rouge ; on passe directement d'un écran à l'autre (s'il reste un texte non enregistré, une
+  confirmation est demandée). Il remplace « Pages du site » et le bouton « ← Articles » (la barre du haut garde le statut de l'écran).
+- **Articles** : les articles en grille.
 - **Article** : le texte à gauche (grand champ), l'image et la publication dessous, côte à côte ; à droite, un **aperçu en direct** de la
   carte et de l'article tels que sur le site, qui suit la frappe et l'onglet Français / English (le bouton « Aperçu » reste disponible).
 - **Page « À propos »** : bloc du jeu et bloc du studio côte à côte.
@@ -274,7 +277,9 @@ serveur. Il ne touche à rien d'autre.
 
 ## Pour le développeur
 - Mise en page ordinateur : bloc `@media (min-width: 1100px)` en fin de `admin/admin.css` (seul endroit ; en dessous, rien ne change) ;
-  aperçu en direct de l'éditeur : `planifierDirect()` dans `admin/admin.js`. Vérification : `node outils/admin/verifier-ordinateur.mjs`.
+  menu de gauche : `<nav id="menu">` d'`admin/index.html`, `majMenu()` et `quitterEcranAffiche()` dans `admin/admin.js` (nouvel écran : une
+  entrée `data-menu` de plus, et son ouverture dans le gestionnaire du menu) ; aperçu en direct de l'éditeur : `planifierDirect()`.
+  Dans les vérifications, `ouvrirDepuisListe()` (`outils/admin/banc.mjs`) passe par le menu sur ordinateur, par « Pages du site » sinon. Vérification : `node outils/admin/verifier-ordinateur.mjs`.
 - Fichiers : `admin/index.html`, `admin/admin.js`, `admin/admin.css` ; partagés avec le site : `js/config.js` (adresse du
   serveur), `js/markdown.js` (Markdown sûr), `js/article.js` (carte et article), `css/actualites.css`, `js/textes.js` (`news.*`).
 - Sécurité de la page : `Content-Security-Policy` stricte en tête de `admin/index.html` (scripts et styles du site seulement,
