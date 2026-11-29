@@ -1,8 +1,8 @@
 // Admin sur ordinateur (demande du propriétaire : « que le site exploite toute la page ») : node outils/admin/verifier-ordinateur.mjs
 // Banc local (outils/admin/banc.mjs). À 1100, 1440 et 1920 px : la page occupe la largeur (plus de colonne étroite au milieu), rien ne
 // dépasse, et chaque écran a sa mise en page en colonnes (fiches denses des armes et des versions : deux colonnes à partir de 1440 px) (liste, éditeur avec aperçu en direct, « À propos », bandeau, partage, armes,
-// accueil) ; l'aperçu en direct suit la frappe et l'onglet de langue. À 375 et 1024 px : mise en page d'avant (une colonne, aperçu en
-// direct caché, pas de menu de gauche). Menu de gauche (ordinateur) : six catégories dans l'ordre demandé, toujours visible, entrée de
+// accueil) ; l'aperçu en direct suit la frappe et l'onglet de langue. À 375 et 1024 px : une colonne (aperçu en
+// direct caché, menu des catégories en rangée en haut). Menu de gauche (ordinateur) : six catégories dans l'ordre demandé, toujours visible, entrée de
 // l'écran affiché marquée, navigation directe d'un écran à l'autre, confirmation s'il reste un texte non enregistré. Aucune erreur console.
 import { createRequire } from 'node:module';
 import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
@@ -83,14 +83,17 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
   const principal = await boite(page, '.admin-principal');
   if (large) {
     const menu = await menuEtat(page);
-    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['À propos', 'Bandeau d’alerte', 'Partage', 'Armes', 'Accueil', 'Articles']) && menu.actif === 'liste',
+    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['Articles', 'Accueil', 'Bandeau', 'Armes', 'À propos', 'Partage']) && menu.actif === 'liste',
       `menu à gauche : ${menu.libelles.join(', ')} ; « Articles » marqué`);
     verifier(cote(await boite(page, '#menu'), principal) && principal.l >= Math.min(l, 1920) - 224 - 2, `contenu à droite du menu, sur toute la largeur restante (${principal.l} px)`);
-    verifier(pages === null && art[0] === art[1], '« Pages du site » remplacé par le menu ; articles en grille (deux sur la même ligne)');
+    verifier(pages === null && art[0] === art[1], 'plus de « Pages du site » ; articles en grille (deux sur la même ligne)');
   } else {
-    verifier((await menuEtat(page)).visible === false, 'menu de gauche caché (comme avant)');
+    const menu = await menuEtat(page);
+    const rangee = await boite(page, '#menu');
+    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['Articles', 'Accueil', 'Bandeau', 'Armes', 'À propos', 'Partage']) && menu.actif === 'liste' && rangee && rangee.l === l && dessous(await boite(page, '#liste-articles'), rangee),
+      `menu en rangée en haut, sur toute la largeur : ${menu.libelles.join(', ')} ; « Articles » marqué`);
     verifier(principal.l <= 736 + 1, `colonne d'avant (${principal.l} px)`);
-    verifier(dessous(await boite(page, '#liste-articles'), pages) && art[1] > art[0], '« Pages du site » au-dessus, articles l’un sous l’autre');
+    verifier(pages === null && art[1] > art[0], 'plus de « Pages du site » ; articles l’un sous l’autre');
   }
   verifier(!(await deborde()), 'liste : rien ne dépasse');
 
@@ -124,10 +127,9 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
   for (const [bouton, ecran, retour] of ECRANS) {
     await ouvrirDepuisListe(page, bouton);
     await page.waitForSelector(`${ecran}:not([hidden])`);
-    if (large) {
-      const m = await menuEtat(page);
-      verifier(m.visible && m.actif === bouton && m.gauche, `${ecran.slice(7)} : menu toujours à gauche, « ${m.libelleActif} » marqué`);
-    }
+    const m = await menuEtat(page);
+    if (large) verifier(m.visible && m.actif === bouton && m.gauche, `${ecran.slice(7)} : menu toujours à gauche, « ${m.libelleActif} » marqué`);
+    else verifier(m.visible && m.actif === bouton, `${ecran.slice(7)} : menu en haut, « ${m.libelleActif} » marqué`);
     await page.waitForTimeout(300);
     const nom = ecran.slice(7);
     let paires;

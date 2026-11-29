@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe, revenirListe } from './banc.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
@@ -229,7 +229,7 @@ let imagePrincipale = '';
 
   // Alerte de modifications non enregistrées (image ajoutée, pas encore enregistrée).
   suivi.reponses.push(false);
-  await page.click('#retour-liste');
+  await revenirListe(page);
   verifier(suivi.dialogues.at(-1)?.type === 'confirm' && /pas enregistrées/.test(suivi.dialogues.at(-1).message) && await page.isVisible('#ecran-editeur'),
     'modifications non enregistrées : confirmation avant de quitter, on reste dans l’éditeur si on refuse');
 
@@ -279,13 +279,13 @@ let imagePrincipale = '';
   verifier((await banc.api('GET', '/api/articles?lang=fr')).json.total === 1, 'republié');
 
   // Liste : du plus récent au plus ancien, avec le statut.
-  await page.click('#retour-liste');
+  await revenirListe(page);
   await page.waitForSelector('.admin-article');
   await page.click('#nouvel-article');
   await page.fill('#titre_fr', 'Article à supprimer');
   await page.click('#bouton-enregistrer');
   await page.waitForFunction(() => document.getElementById('statut-article').dataset.statut === 'brouillon');
-  await page.click('#retour-liste');
+  await revenirListe(page);
   await page.waitForFunction(() => document.querySelectorAll('.admin-article').length === 2);
   const lignes = await page.$$eval('.admin-article', (l) => l.map((b) => `${b.querySelector('.admin-article-titre').textContent} [${b.querySelector('.admin-statut').textContent}]`));
   verifier(lignes[0] === 'Article à supprimer [Brouillon]' && lignes[1].endsWith('[Publié]'), `liste avec statuts, plus récent d’abord (${lignes.join(' ; ')})`);
@@ -652,7 +652,7 @@ console.log('\n# Page « À propos »');
   await page.fill('#page_titre_en', '');
   await page.fill('#page_contenu_en', '');
   suivi.reponses.push(false);
-  await page.click('#page-retour');
+  await revenirListe(page);
   verifier(suivi.dialogues.at(-1)?.type === 'confirm' && await page.isVisible('#ecran-page'), 'admin : confirmation avant de quitter la page modifiée');
   await page.click('#page-apercu');
   await page.waitForSelector('#apercu-page[open]');

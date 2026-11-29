@@ -264,24 +264,55 @@ body.admin {
 .admin-fichier:focus-visible + .admin-actions-image .admin-bouton { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .admin-actions-image { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* ---------- Barre de retour (« ← Articles » et statut), flottante en haut de chaque écran (demande du propriétaire) ----------
-   Collée juste sous la barre « Administration » (elle aussi collée en haut), sur toute la largeur, même fond que l'en-tête. */
+/* ---------- Menu des catégories (demande du propriétaire) : seule navigation de l'admin, présent sur tous les écrans après la connexion.
+   Téléphone et tablette : rangée collée sous la barre « Administration », qui défile de côté si elle déborde ; ordinateur (1100 px et
+   plus) : colonne fixe à gauche (fin de ce fichier). */
 :root {
   --admin-haut-entete: calc(56px + env(safe-area-inset-top));
-  --admin-haut-retour: 60px; /* bouton de 44 px + 8 px au-dessus et au-dessous */
+  --admin-haut-menu: 61px; /* rangée du menu sur téléphone : boutons de 44 px, 8 px au-dessus et au-dessous, filet */
 }
-html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(--admin-haut-retour) + 8px); } /* champ qui prend le focus : jamais caché dessous */
-.admin-barre-retour {
+html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(--admin-haut-menu) + 8px); } /* champ qui prend le focus : jamais caché dessous */
+.admin-menu[hidden] { display: none; }
+.admin-menu {
   position: sticky;
   top: var(--admin-haut-entete);
   z-index: 9;
-  min-height: var(--admin-haut-retour);
-  margin: -16px calc(-1 * var(--marge)) 0;
-  padding: 8px var(--marge);
+  padding: 8px 0;
   background: rgb(5 5 5 / 94%);
   border-bottom: 1px solid var(--color-surface-raised);
   backdrop-filter: blur(8px);
 }
+.admin-menu-liste {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0 max(var(--marge), env(safe-area-inset-right)) 0 max(var(--marge), env(safe-area-inset-left));
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.admin-menu-liste::-webkit-scrollbar { display: none; }
+.admin-menu-liste > li { flex: none; }
+.admin-menu-lien {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.admin-menu-lien:hover { border-color: var(--color-action); color: var(--color-text); }
+.admin-menu-lien:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.admin-menu-lien[aria-current="page"] { border-color: var(--color-action); background: #1d0b0b; color: var(--color-text); box-shadow: inset 0 -3px 0 var(--color-action); }
+
+/* Statut de l'écran (« Publié », « Non enregistré »…), à droite au-dessus du titre (l'ancienne barre « ← Articles », sans le bouton). */
+.admin-barre-retour { justify-content: flex-end; min-height: 26px; }
 
 /* ---------- Actions (collées en bas de l'écran sur téléphone) ---------- */
 .admin-actions {
@@ -369,8 +400,7 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
 .admin-bandeau-defile li:not(:last-child)::after { content: ""; width: 5px; height: 5px; margin: 0 12px; background: var(--color-action-text); transform: rotate(45deg); }
 .admin-bandeau-defile .admin-bandeau-actu { color: var(--color-text); font-style: italic; }
 
-/* ---------- Pages du site ---------- */
-.admin-pages { margin-bottom: 6px; }
+/* ---------- Écrans des pages du site (À propos, aperçu…) ---------- */
 .admin-actions-page { grid-template-columns: 1fr 1fr; }
 .admin-actions-page > :first-child { grid-column: auto; }
 /* Aperçu de la page « À propos » : mêmes polices et couleurs que la section du site. */
@@ -489,7 +519,7 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
 @media (min-width: 900px) {
   .admin-principal:has(#ecran-armes:not([hidden])) { max-width: 64rem; }
   .admin-armes-mise-en-page { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 24px; }
-  .admin-armes-chapitres { position: sticky; top: calc(var(--admin-haut-entete) + var(--admin-haut-retour) + 12px); } /* sous les deux barres collées */
+  .admin-armes-chapitres { position: sticky; top: calc(var(--admin-haut-entete) + 12px); } /* sous la barre « Administration » (le menu est à gauche) */
   .admin-armes-chapitres-liste { flex-direction: column; overflow: visible; }
   .admin-armes-chapitre { width: 100%; white-space: normal; }
 }
@@ -589,61 +619,43 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
 #ecran-accueil .admin-actions > * { flex: 1 1 12rem; }
 
 /* ==========================================================================================================================
-   Ordinateur (1100 px et plus ; demande du propriétaire) : l'admin occupe toute la largeur de l'écran. Téléphone et tablette :
-   rien ne change (aucune règle ci-dessous ne s'y applique, sauf l'aperçu en direct, caché).
+   Ordinateur (1100 px et plus ; demande du propriétaire) : l'admin occupe toute la largeur de l'écran, menu en colonne à gauche. Téléphone
+   et tablette : une seule colonne, menu en rangée en haut (aucune règle ci-dessous ne s'y applique ; l'aperçu en direct y est caché).
    ========================================================================================================================== */
 .admin-direct { display: none; }
-.admin-menu { display: none; }
 @media (min-width: 1100px) {
-  /* Menu de gauche (demande du propriétaire) : les catégories, toujours visibles, quel que soit l'écran ; le contenu se décale d'autant. */
+  /* Menu des catégories en colonne fixe à gauche, toujours visible, quel que soit l'écran ; le contenu se décale d'autant. */
   :root { --admin-largeur-menu: 14rem; }
-  .admin-menu:not([hidden]) {
+  :root { --admin-haut-menu: 0px; } /* le menu n'est plus en haut */
+  .admin-menu {
     position: fixed;
     z-index: 8;
     top: var(--admin-haut-entete);
     bottom: 0;
     left: 0;
-    display: block;
     width: var(--admin-largeur-menu);
     padding: 20px 14px calc(20px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
     overflow-y: auto;
-    background: rgb(5 5 5 / 94%);
+    border-bottom: 0;
     border-right: 1px solid var(--color-surface-raised);
+    backdrop-filter: none;
   }
-  .admin-menu-liste { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .admin-menu-lien {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: var(--touch-target);
-    padding: 8px 14px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--color-text-muted);
-    font: inherit;
-    font-weight: 700;
-    text-align: left;
-    cursor: pointer;
-  }
-  .admin-menu-lien:hover { border-color: var(--color-border); color: var(--color-text); }
-  .admin-menu-lien:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-  .admin-menu-lien[aria-current="page"] { border-color: var(--color-action); background: #1d0b0b; color: var(--color-text); box-shadow: inset 3px 0 0 var(--color-action); }
+  .admin-menu-liste { flex-direction: column; padding: 0; overflow: visible; }
+  .admin-menu-lien { width: 100%; padding: 8px 14px; border-color: transparent; background: transparent; text-align: left; }
+  .admin-menu-lien:hover { border-color: var(--color-border); }
+  .admin-menu-lien:focus-visible { outline-offset: 2px; }
+  .admin-menu-lien[aria-current="page"] { border-color: var(--color-action); background: #1d0b0b; box-shadow: inset 3px 0 0 var(--color-action); }
   body.avec-menu .admin-principal { margin-left: var(--admin-largeur-menu); margin-right: 0; }
-  /* « ← Articles » fait doublon avec « Articles » du menu : caché ; la barre collée garde le statut de l'écran, à droite. */
-  .admin-barre-retour > .admin-bouton-discret:first-child { display: none; }
-  .admin-barre-retour { justify-content: flex-end; }
 
   .admin-principal {
-    --marge: clamp(24px, 2.6vw, 48px); /* marges de la page ; la barre « ← Articles » et les actions les suivent */
+    --marge: clamp(24px, 2.6vw, 48px); /* marges de la page ; les actions collées en bas les suivent */
     max-width: 120rem;
   }
   .admin-entete { --marge: clamp(24px, 2.6vw, 48px); }
   .admin-titre { font-size: 3rem; }
   #ecran-connexion { width: 100%; max-width: 30rem; margin: 0 auto; }
 
-  /* Liste : le menu de gauche remplace « Pages du site » ; articles en grille sur toute la largeur. */
-  #ecran-liste > .admin-pages { display: none; }
+  /* Liste : articles en grille sur toute la largeur. */
   #ecran-liste > #actualiser { align-self: flex-start; }
   .admin-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 12px; }
   .admin-article { height: 100%; }
@@ -665,11 +677,11 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
     grid-column: 3;
     grid-row: 1 / span 5;
     position: sticky;
-    top: calc(var(--admin-haut-entete) + var(--admin-haut-retour) + 12px);
+    top: calc(var(--admin-haut-entete) + 12px);
     display: flex;
     flex-direction: column;
     gap: 12px;
-    max-height: calc(100vh - var(--admin-haut-entete) - var(--admin-haut-retour) - 96px);
+    max-height: calc(100vh - var(--admin-haut-entete) - 96px);
     overflow-y: auto;
     scrollbar-width: thin;
   }
