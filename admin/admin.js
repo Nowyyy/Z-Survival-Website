@@ -2352,8 +2352,9 @@ async function envoyerJeu(chemin, corps, bouton, message) {
   }
 }
 
-// Lot publication-jeu-2 : version prête validée par l'agent du jeu (ligne « PRÊT À PLANIFIER » sur la PR dev → main) ; rien n'est rempli sans elle.
-const LIBELLES_CI = { reussi: 'réussi', echoue: 'en échec', en_cours: 'en cours', absent: 'introuvable' };
+// Lots publication-jeu-2 et -3 : version prête validée par l'agent du jeu (ligne « PRÊT À PLANIFIER » sur la PR de l'instantané publication/v0.N → main,
+// repli dev → main) ; « Tests » réussi exigé, « Pages » s'il existe (contrôles faits par le serveur) ; rien n'est rempli sans elle.
+const LIBELLES_CI = { reussi: 'réussi', echoue: 'en échec', en_cours: 'en cours', absent: 'introuvable', non_verifie: 'non vérifié' };
 async function recupererVersionPrete() {
   const b = $('jeu-recuperer');
   const info = $('jeu-pret-info');
@@ -2369,10 +2370,11 @@ async function recupererVersionPrete() {
     $('jeu-version').value = r.pret.version;
     $('jeu-pr').value = String(r.pret.pr);
     $('jeu-sha').value = r.pret.sha;
-    const ci = r.ci ? `Tests ${LIBELLES_CI[r.ci.tests]}, Pages ${LIBELLES_CI[r.ci.pages]}` : 'état de la CI illisible';
-    if (!r.ci || r.ci.tests !== 'reussi' || r.ci.pages !== 'reussi') info.dataset.probleme = '';
+    const instantane = r.pr?.source === 'instantane';
+    const pages = r.ci?.pages === 'non_verifie' ? `Pages : non vérifié sur ${instantane ? 'l’instantané' : 'ce hash'}` : `Pages ${LIBELLES_CI[r.ci?.pages] ?? '?'}`;
     const le = Date.parse(r.pret.le);
-    info.textContent = `Validé par l’agent du jeu${Number.isFinite(le) ? ` (${dateCourte(r.pret.le)})` : ''} : ${r.pret.version}, Pull Request n° ${r.pret.pr} « ${r.pr?.titre ?? ''} », hash ${r.pret.sha}. CI sur ce hash : ${ci}.`;
+    const quelle = instantane ? `instantané ${r.pr.branche} → main` : 'repli dev → main (aucun instantané ouvert)';
+    info.textContent = `Validé par l’agent du jeu${Number.isFinite(le) ? ` (${dateCourte(r.pret.le)})` : ''} : ${r.pret.version}, Pull Request n° ${r.pret.pr} « ${r.pr?.titre ?? ''} » (${quelle}), hash ${r.pret.sha}. Contrôles sur ce hash : Tests ${LIBELLES_CI[r.ci?.tests] ?? '?'}, ${pages}.`;
     $('jeu-pr-info').textContent = '';
     erreurDans('erreur-jeu', null);
     rendreHeuresJeu();
