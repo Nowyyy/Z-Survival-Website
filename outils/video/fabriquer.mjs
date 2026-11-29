@@ -27,12 +27,19 @@ const args = new Map(process.argv.slice(2).map((a) => { const [k, v] = a.replace
 // Scènes possibles. v1 : celle de la vidéo publique (inchangée). v2 : la scène du lot 5a ; ses vidéos vont dans img/accueil-v2/ (lot 5b),
 // que le site n'affiche que si la v2 est activée depuis l'admin (contenus/accueil.json, que ce script ne touche jamais).
 // Temps de la boucle (durée, tirs, affiche) : l'entrée de la version dans la table VERSIONS_ACCUEIL (js/accueil-boucle.js).
-export const SCENES = {
-  v1: { dossier: 'scene', sortie: join(RACINE, 'img', 'accueil'), rendu: join(ICI, 'rendu') },
-  v2: { dossier: 'scene-v2', sortie: join(RACINE, 'img', 'accueil-v2'), rendu: join(ICI, 'rendu', 'v2'), jeu: join(RACINE, 'scene-v2', 'jeu', 'ORIGINE.json') },
-};
+// Une scène par version de la table (v1, v2, puis v3… : rien à ajouter ici) : dossier de la scène (« scene »), sortie = dossier de ses
+// vidéos (v1 : img/accueil/, v2 : img/accueil-v2/…), copie du jeu = <scène>/jeu/ORIGINE.json quand elle existe (v2 et suivantes).
+export const SCENES = Object.fromEntries(Object.entries(VERSIONS_ACCUEIL).map(([cle, v]) => {
+  const jeu = join(RACINE, v.scene, 'jeu', 'ORIGINE.json');
+  return [cle, {
+    dossier: v.scene,
+    sortie: join(RACINE, dirname(v.videos.portrait.mp4)),
+    rendu: cle === 'v1' ? join(ICI, 'rendu') : join(ICI, 'rendu', cle),
+    ...(cle !== 'v1' && existsSync(jeu) ? { jeu } : {}),
+  }];
+}));
 const SCENE = String(args.get('scene') ?? 'v1');
-if (!SCENES[SCENE]) throw new Error(`--scene=${SCENE} : v1 ou v2`);
+if (!SCENES[SCENE]) throw new Error(`--scene=${SCENE} : ${Object.keys(SCENES).join(', ')}`);
 const SORTIE = SCENES[SCENE].sortie;
 const RENDU = SCENES[SCENE].rendu;
 const { duree: DUREE_BOUCLE, tirs: TEMPS_TIRS, affiche: TEMPS_AFFICHE } = VERSIONS_ACCUEIL[SCENE];
@@ -139,8 +146,8 @@ const ancien = existsSync(manifeste) ? JSON.parse(readFileSync(manifeste, 'utf8'
 const fiche = {
   _note: 'Écrit par outils/video/fabriquer.mjs (lot 2b). Une nouvelle exécution doit redonner les mêmes empreintes.',
   ...(SCENE === 'v1' ? {} : {
-    scene: `${SCENE} (${SCENES[SCENE].dossier}/, lot 5a) : publiée, affichée seulement si l'admin active la v2 (contenus/accueil.json, lot 5b)`,
-    copieJeu: copieJeu(SCENES[SCENE].jeu),
+    scene: `${SCENE} (${SCENES[SCENE].dossier}/) : publiée, montrée seulement si l'admin la choisit (menu « Accueil », contenus/accueil.json, lot 5b)`,
+    ...(SCENES[SCENE].jeu ? { copieJeu: copieJeu(SCENES[SCENE].jeu) } : {}),
   }),
   boucle: { duree: DUREE_BOUCLE, imagesParSeconde: IMAGES_PAR_SECONDE, images: IMAGES, tempsTir: TEMPS_TIR, tempsTirs: TEMPS_TIRS, tempsAffiche: TEMPS_AFFICHE },
   encodage: { codec: 'H.264 High 4.0, yuv420p, deux passes', debit: DEBIT, debitMax: DEBIT_MAX, imageCle: `${2} s`, son: 'aucun', faststart: true, afficheWebp: QUALITE_AFFICHE },

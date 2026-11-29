@@ -6,17 +6,25 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fabriquer } from './aide.js';
-import { analyserDate, decalageParis, etatAccueil, fichierAccueil, isoParis, validerAccueil } from '../src/accueil.js';
+import { analyserDate, decalageParis, etatAccueil, fichierAccueil, isoParis, validerAccueil, versionsDepuisCode } from '../src/accueil.js';
 
 const JETON_GITHUB = `github_pat_${randomBytes(30).toString('hex')}`;
 const shaDe = (texte) => createHash('sha1').update(texte).digest('hex');
 const MAINTENANT = Date.parse('2026-11-15T12:00:00Z');
+// Table des versions du site (js/accueil-boucle.js), servie par l'API simulée comme sur GitHub ; TABLE_V3 : la même avec une v3 ajoutée.
+const TABLE = readFileSync(new URL('../../js/accueil-boucle.js', import.meta.url), 'utf8');
+const TABLE_V3 = TABLE.replace('\n});', "\n  v3: Object.freeze({\n    titre: 'Essai',\n  }),\n});");
+const VERSIONS = ['v1', 'v2'];
 
 /** API « contents » simulée pour contenus/accueil.json, avec le comportement de GitHub (sha obligatoire et à jour pour modifier). */
 function githubSimule(contenuInitial) {
-  const etat = { contenu: contenuInitial, commits: [] };
+  const etat = { contenu: contenuInitial, commits: [], table: TABLE };
   etat.fetch = async (adresse, options = {}) => {
     if (options.headers?.Authorization !== `Bearer ${JETON_GITHUB}`) return new Response('{}', { status: 401 });
+    if (/\/contents\/js\/accueil-boucle\.js/.test(adresse)) {
+      if (etat.table === null) return new Response('{}', { status: 404 });
+      return Response.json({ sha: shaDe(etat.table), content: Buffer.from(etat.table).toString('base64') });
+    }
     if (!/\/repos\/Nowyyy\/Z-Survival-Website\/contents\/contenus\/accueil\.json/.test(adresse)) return new Response('{}', { status: 404 });
     if ((options.method ?? 'GET') === 'GET') {
       if (etat.contenu === null) return new Response('{}', { status: 404 });
@@ -54,19 +62,19 @@ describe('heure de Paris et dates', () => {
 describe('règle d’affichage (même règle que le site)', () => {
   test('bascule à venir, passée ; fichier absent ou bizarre → v1', () => {
     const doc = { versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-24T18:00:00+01:00' } };
-    const avant = etatAccueil(doc, Date.parse('2026-12-24T16:59:59Z'));
+    const avant = etatAccueil(doc, Date.parse('2026-12-24T16:59:59Z'), VERSIONS);
     assert.equal(avant.versionAffichee, 'v1');
     assert.deepEqual(avant.bascule, doc.bascule);
-    const apres = etatAccueil(doc, Date.parse('2026-12-24T17:00:00Z'));
+    const apres = etatAccueil(doc, Date.parse('2026-12-24T17:00:00Z'), VERSIONS);
     assert.equal(apres.versionAffichee, 'v2');
     assert.equal(apres.bascule, null);
     assert.deepEqual(apres.basculeFaite, doc.bascule);
-    assert.equal(etatAccueil(null, MAINTENANT).versionAffichee, 'v1');
-    assert.equal(etatAccueil({ versionActive: 'v9' }, MAINTENANT).versionAffichee, 'v1');
-    assert.equal(etatAccueil({ versionActive: 'v2', bascule: { version: 'v1', le: 'n’importe quand' } }, MAINTENANT).versionAffichee, 'v2');
+    assert.equal(etatAccueil(null, MAINTENANT, VERSIONS).versionAffichee, 'v1');
+    assert.equal(etatAccueil({ versionActive: 'v9' }, MAINTENANT, VERSIONS).versionAffichee, 'v1');
+    assert.equal(etatAccueil({ versionActive: 'v2', bascule: { version: 'v1', le: 'n’importe quand' } }, MAINTENANT, VERSIONS).versionAffichee, 'v2');
   });
   test('validation : version inconnue, date passée, invalide, trop lointaine, champ inconnu', () => {
-    const ok = validerAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-24T17:00:00Z' }, sha: null }, MAINTENANT);
+    const ok = validerAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-24T17:00:00Z' }, sha: null }, MAINTENANT, VERSIONS);
     assert.deepEqual(ok.bascule, { version: 'v2', le: '2026-12-24T18:00:00+01:00' }); // réécrite à l'heure de Paris
     const refus = [
       { versionActive: 'v3' },
@@ -81,7 +89,16 @@ describe('règle d’affichage (même règle que le site)', () => {
       { versionActive: 'v1', sha: 'abc' },
       { versionActive: 'v1', autre: 1 },
     ];
-    for (const corps of refus) assert.throws(() => validerAccueil(corps, MAINTENANT), { name: 'ErreurValidation' }, JSON.stringify(corps));
+    for (const corps of refus) assert.throws(() => validerAccueil(corps, MAINTENANT, VERSIONS), { name: 'ErreurValidation' }, JSON.stringify(corps));
+    // Une version ajoutée à la table (v3) est acceptée.
+    assert.equal(validerAccueil({ versionActive: 'v3' }, MAINTENANT, ['v1', 'v2', 'v3']).versionActive, 'v3');
+  });
+  test('versions lues dans la table du site : celles du dépôt, une v3 ajoutée, table illisible → v1 seule', () => {
+    assert.deepEqual(versionsDepuisCode(TABLE), VERSIONS);
+    assert.deepEqual(versionsDepuisCode(TABLE_V3), ['v1', 'v2', 'v3']);
+    assert.deepEqual(versionsDepuisCode('rien'), ['v1']);
+    assert.deepEqual(versionsDepuisCode(null), ['v1']);
+    assert.deepEqual(versionsDepuisCode(TABLE.replace(/ {2}v1: Object/, '  vX: Object')), ['v1']); // sans v1 : refusée
   });
 });
 
@@ -111,6 +128,7 @@ describe('réglage de l’accueil (admin)', () => {
     assert.equal(r.json.bascule, null);
     assert.equal(r.json.sha, shaDe(V1));
     assert.equal(r.json.maintenant, '2026-11-15T13:00:00+01:00');
+    assert.deepEqual(r.json.versions, VERSIONS);
   });
 
   test('programmer, refuser une date passée, annuler, activer, revenir : un commit « Z-Survival admin » chacun', async () => {
@@ -129,7 +147,7 @@ describe('réglage de l’accueil (admin)', () => {
     assert.equal(prog.json.sha, shaDe(gh.contenu));
     const doc = JSON.parse(gh.contenu);
     assert.deepEqual({ v: doc.versionActive, b: doc.bascule }, { v: 'v1', b: { version: 'v2', le: '2026-12-24T18:00:00+01:00' } });
-    assert.match(gh.commits.at(-1).message, /programmée le 24\/12\/2026 à 18:00 \(heure de Paris\)/);
+    assert.match(gh.commits.at(-1).message, /passage à v2 programmé le 24\/12\/2026 à 18:00 \(heure de Paris\)/);
     assert.equal(gh.commits.at(-1).auteur, 'Z-Survival admin');
     assert.equal(gh.commits.at(-1).branche, 'main');
     sha = prog.json.sha;
@@ -160,6 +178,22 @@ describe('réglage de l’accueil (admin)', () => {
     const r = await s.requete('PUT', '/api/admin/accueil', { jeton, corps: { sha, versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-01T10:00:00+01:00' } } });
     assert.equal(r.statut, 409);
     assert.equal(JSON.parse(gh.contenu).versionActive, 'v2');
+  });
+
+  test('version ajoutée à la table du site (v3) : acceptée sans redéployer le serveur ; table absente : v1 seule', async () => {
+    gh.contenu = V1;
+    gh.table = TABLE_V3;
+    let lu = (await s.requete('GET', '/api/admin/accueil', { jeton })).json;
+    assert.deepEqual(lu.versions, ['v1', 'v2', 'v3']);
+    const r = await s.requete('PUT', '/api/admin/accueil', { jeton, corps: { sha: lu.sha, versionActive: 'v3', bascule: null } });
+    assert.equal(r.statut, 200);
+    assert.equal(JSON.parse(gh.contenu).versionActive, 'v3');
+    gh.table = null;
+    lu = (await s.requete('GET', '/api/admin/accueil', { jeton })).json;
+    assert.deepEqual([lu.versions, lu.versionAffichee], [['v1'], 'v1']); // v3 inconnue : vue comme v1, comme sur le site
+    assert.equal((await s.requete('PUT', '/api/admin/accueil', { jeton, corps: { sha: lu.sha, versionActive: 'v2', bascule: null } })).statut, 400);
+    assert.equal((await s.requete('PUT', '/api/admin/accueil', { jeton, corps: { sha: lu.sha, versionActive: 'v1', bascule: null } })).statut, 200);
+    gh.table = TABLE;
   });
 
   test('bascule passée : vue comme faite ; fichier illisible ou absent : v1', async () => {

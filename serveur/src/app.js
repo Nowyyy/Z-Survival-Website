@@ -16,7 +16,7 @@ import { annoncerArticle } from './discord.js';
 import { ecrireBandeau, lireBandeau, validerBandeau } from './bandeau.js';
 import { ecrirePartage, lirePartage, validerPartage } from './partage.js';
 import { ecrireArmes, lireArmes, validerArmes } from './armes.js';
-import { ecrireAccueil, lireAccueil, validerAccueil } from './accueil.js';
+import { ecrireAccueil, lireAccueil, validerAccueil, versionsAccueil } from './accueil.js';
 import { ErreurValidation, LANGUES, PAGES, entierPositif, slugValide, validerArticle, validerConnexion, validerPage } from './validation.js';
 import {
   ErreurImage, TAILLE_MAX_IMAGE, COTE_MAX, cheminImage, enregistrerSurGithub, listerSurGithub, nomDansDossier, nomImageValide, preparerImage,
@@ -623,7 +623,7 @@ export function creerApp({ config, db, journal, maintenant = () => Date.now(), f
     return c.json({ armes: r.armes, chapitres: r.chapitres, sha: r.sha });
   });
 
-  // --- Version de l'accueil (lot 5b) : v1 ou v2, tout de suite ou à une date programmée (heure de Paris), dans contenus/accueil.json, lu et
+  // --- Version de l'accueil (lot 5b) : v1, v2… (versions de la table du site), tout de suite ou à une date programmée (heure de Paris), dans contenus/accueil.json, lu et
   // réécrit dans le dépôt par l'API GitHub (même jeton que les images). Sans jeton : 503 clair.
   const accueilConfigure = () => {
     if (!config.jetonGithubImages) {
@@ -637,8 +637,10 @@ export function creerApp({ config, db, journal, maintenant = () => Date.now(), f
   app.put('/api/admin/accueil', limiteCorps(4 * 1024), async (c) => {
     accueilConfigure();
     const instant = maintenant();
-    const { versionActive, bascule, sha } = validerAccueil(await lireJson(c), instant);
-    const r = await ecrireAccueil({ config, fetchGithub, maintenant: instant, versionActive, bascule, sha });
+    const corps = await lireJson(c);
+    const versions = await versionsAccueil({ config, fetchGithub }); // table du site relue dans le dépôt
+    const { versionActive, bascule, sha } = validerAccueil(corps, instant, versions);
+    const r = await ecrireAccueil({ config, fetchGithub, maintenant: instant, versions, versionActive, bascule, sha });
     journal.info('Accueil réglé', { versionActive, bascule: bascule ? bascule.version : null });
     const { commit, ...reponse } = r;
     return c.json(reponse);

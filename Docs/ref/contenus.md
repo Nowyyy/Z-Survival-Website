@@ -54,8 +54,9 @@ suivre : `Docs/ref/armes.md`.
 
 ## Version de l'accueil — `contenus/accueil.json` (lot 5b)
 
-Choisit la vidéo de l'accueil : **v1** (la vidéo d'origine, `img/accueil/`) ou **v2** (la scène v2, `img/accueil-v2/`). Réglé depuis la page
-d'administration (**Pages du site → Accueil**, `Docs/ref/admin.md`, section 12), qui le réécrit par le serveur (commit « Z-Survival admin »
+Choisit la version de l'accueil : **v1** (la vidéo d'origine, `img/accueil/`), **v2** (la scène v2, `img/accueil-v2/`), puis chaque version
+ajoutée à la table `VERSIONS_ACCUEIL` de `js/accueil-boucle.js`. Réglé depuis la page d'administration (**Pages du site → Accueil**,
+`Docs/ref/admin.md`, section 12), qui le réécrit par le serveur (commit « Z-Survival admin »
 sur `main`, refus 409 si le fichier a changé entre-temps), comme le bandeau et les armes.
 
 ```json
@@ -66,10 +67,10 @@ sur `main`, refus 409 si le fichier a changé entre-temps), comme le bandeau et 
 }
 ```
 
-- `versionActive` : `"v1"` ou `"v2"`, la version affichée tant qu'aucune bascule n'est passée.
+- `versionActive` : `"v1"`, `"v2"`… (une clé de `VERSIONS_ACCUEIL`), la version affichée tant qu'aucune bascule n'est passée.
 - `bascule` : `null` (rien de programmé), ou une bascule programmée : `version` visée et `le`, **date ISO 8601 avec son décalage**, écrite
   à l'heure de Paris (`+01:00` l'hiver, `+02:00` l'été). Passé cet instant (horloge de l'appareil du visiteur), le site affiche `version`.
-  Le serveur refuse une version inconnue, une date invalide, passée ou à plus d'un an, et une bascule vers la version déjà active.
+  Le serveur refuse une version absente de la table du site (qu'il relit dans le dépôt), une date invalide, passée ou à plus d'un an, et une bascule vers la version déjà active.
 - **Fichier absent, illisible ou injoignable, version inconnue → v1**, sans rien afficher d'anormal.
 - Lecture : `js/accueil-version.js` (`SOURCE_ACCUEIL`), demandée dès la tête de page en contournant le cache du navigateur
   (`cache: 'no-store'`), **avant** de poser la source de la vidéo. Ce que change chaque version (fichiers, instants des tirs, durée de la

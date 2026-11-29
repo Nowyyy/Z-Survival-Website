@@ -14,9 +14,14 @@ export const TEMPS_AFFICHE = 1.9; // secondes : instant de l'image fixe (affiche
 // des tirs, durée de la boucle, instant de l'affiche). Le site (js/accueil-version.js, js/accueil-video.js, js/accueil-tir.js) suit
 // l'entrée de la version affichée : flash du cadre et coup de feu aux instants de CETTE version. La scène v2 (scene-v2/js/boucle.js,
 // scene-v2/js/tir.js) et la fabrication de ses vidéos (outils/video/fabriquer.mjs --scene=v2) lisent l'entrée v2.
-// Une nouvelle version : une entrée de plus ici (et sa valeur dans la liste VERSIONS du serveur, serveur/src/accueil.js).
+// Une nouvelle version (v3, v4…) : UNE entrée de plus ici, avec ses vidéos (outils/video/fabriquer.mjs) ; rien d'autre à changer.
+// Le menu « Accueil » de l'admin la liste toute seule (titre, description, vidéos), et le serveur (serveur/src/accueil.js) relit les clés
+// de cette table dans le dépôt pour accepter la nouvelle version : garder la forme « vN: Object.freeze({ », deux espaces devant.
+// titre, description : libellés du menu « Accueil » de l'admin (en français, comme toute l'admin), jamais affichés sur le site.
 export const VERSIONS_ACCUEIL = Object.freeze({
   v1: Object.freeze({
+    titre: 'Accueil d’origine',
+    description: 'La vidéo d’origine (lot 2b) : pistolets, hélicoptère en flammes.',
     scene: 'scene', // atelier de la scène (lot 1) ; vidéo publique depuis le lot 2b
     duree: DUREE_BOUCLE,
     tirs: TEMPS_TIRS,
@@ -27,6 +32,8 @@ export const VERSIONS_ACCUEIL = Object.freeze({
     }),
   }),
   v2: Object.freeze({
+    titre: 'Accueil 1942',
+    description: 'Kar98k et Colt du jeu, tenues et décor de 1942 : avion écrasé en flammes, aile plantée, projecteur (lot 5a).',
     scene: 'scene-v2', // lot 5a : Kar98k, Colt, tenues et décor d'époque (Docs/ref/scene-accueil-v2.md)
     duree: 8, // secondes
     tirs: Object.freeze([2.6, 5.2]), // personnage 2 au Colt, puis personnage 1 au Kar98k (scene-v2/js/tir.js : TIR_P2, TIR)

@@ -1,5 +1,6 @@
 // Version de l'accueil du site (lot 5b, demande du propriétaire) : v1 (vidéo d'aujourd'hui) ou v2 (scène v2 du lot 5a), activée depuis la
 // page d'administration tout de suite ou à une date et une heure programmées (heure de Paris).
+// Versions : toutes celles de la table du site (v1, v2, puis v3… au fil des lots), relue dans le dépôt.
 // Le réglage reste dans le fichier du site contenus/accueil.json (format de Docs/ref/contenus.md, lu par js/accueil-version.js) : le serveur
 // le lit et le réécrit dans le dépôt par l'API GitHub (même jeton que les images, GITHUB_JETON_IMAGES), un commit « Z-Survival admin » sur
 // main, comme le bandeau (bandeau.js) et les armes (armes.js). GitHub Pages republie le site environ une minute plus tard.
@@ -10,16 +11,18 @@ import { AUTEUR, ErreurImage, clientGithub } from './images.js';
 import { ErreurValidation } from './validation.js';
 
 export const CHEMIN_ACCUEIL = 'contenus/accueil.json';
-/** Versions connues : les mêmes que la table VERSIONS_ACCUEIL du site (js/accueil-boucle.js). */
-export const VERSIONS_ACCUEIL = Object.freeze(['v1', 'v2']);
+// Versions connues : les clés de la table VERSIONS_ACCUEIL du site, relues dans le dépôt (même branche) à chaque lecture et écriture :
+// une version ajoutée au site (v3, v4…) est acceptée ici dès sa fusion, sans redéployer le serveur.
+export const CHEMIN_TABLE = 'js/accueil-boucle.js';
 export const VERSION_PAR_DEFAUT = 'v1';
 export const FUSEAU = 'Europe/Paris';
 /** Une bascule se programme au plus un an à l'avance. */
 export const AVANCE_MAX_MS = 366 * 24 * 3600 * 1000;
 
 const AIDE = 'Version de l\'accueil du site, réglée depuis la page d\'administration (Pages du site → Accueil). versionActive : "v1" '
-  + '(vidéo d\'origine) ou "v2" (scène v2). bascule : null, ou { "version": "v2", "le": date ISO 8601 avec son décalage, heure de Paris } : '
-  + 'passé cet instant, le site affiche cette version. Fichier absent ou illisible : v1. Format : Docs/ref/contenus.md.';
+  + '(accueil d\'origine), "v2"… (versions de la table VERSIONS_ACCUEIL de js/accueil-boucle.js). bascule : null, ou { "version": "v2", '
+  + '"le": date ISO 8601 avec son décalage, heure de Paris } : passé cet instant, le site affiche cette version. Fichier absent ou illisible, '
+  + 'version inconnue : v1. Format : Docs/ref/contenus.md.';
 
 // ISO 8601 complet avec décalage (ou Z) : 2026-12-24T18:00:00+01:00.
 const MOTIF_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -43,6 +46,31 @@ export function isoParis(ms) {
     + `${d >= 0 ? '+' : '-'}${p(Math.floor(Math.abs(d) / 60))}:${p(Math.abs(d) % 60)}`;
 }
 
+/**
+ * Clés de la table VERSIONS_ACCUEIL dans le texte de js/accueil-boucle.js (lignes « ··vN: Object.freeze({ » du bloc de la table).
+ * Table introuvable ou sans v1 : seule la v1 est connue (on peut toujours revenir à l'accueil d'origine).
+ */
+export function versionsDepuisCode(texte) {
+  const debut = typeof texte === 'string' ? texte.indexOf('export const VERSIONS_ACCUEIL') : -1;
+  if (debut < 0) return [VERSION_PAR_DEFAUT];
+  const bloc = texte.slice(debut);
+  const fin = bloc.indexOf('\n});');
+  const cles = [...(fin > 0 ? bloc.slice(0, fin) : bloc).matchAll(/^ {2}(v[1-9]\d{0,2}): Object\.freeze\(/gm)].map((m) => m[1]);
+  return cles.includes(VERSION_PAR_DEFAUT) ? [...new Set(cles)] : [VERSION_PAR_DEFAUT];
+}
+
+/** Versions connues du site, lues dans le dépôt. */
+async function lireVersions(gh) {
+  const r = await gh.appeler(CHEMIN_TABLE, { avecRef: true });
+  if (r.status !== 200) return [VERSION_PAR_DEFAUT];
+  try {
+    const json = await r.json();
+    return versionsDepuisCode(Buffer.from(String(json.content ?? ''), 'base64').toString('utf8'));
+  } catch {
+    return [VERSION_PAR_DEFAUT];
+  }
+}
+
 /** Date ISO 8601 avec décalage → ms ; NaN si le texte n'a pas cette forme ou n'est pas une vraie date. */
 export function analyserDate(texte) {
   if (typeof texte !== 'string' || !MOTIF_ISO.test(texte)) return NaN;
@@ -61,11 +89,11 @@ export function analyserDate(texte) {
  * - versionActive : version affichée maintenant (bascule passée comprise) ; bascule : programmation encore à venir, ou null ;
  * - basculeFaite : { version, le } si une bascule programmée est passée (le fichier la contient encore), sinon null.
  */
-export function etatAccueil(doc, maintenant) {
-  const active = VERSIONS_ACCUEIL.includes(doc?.versionActive) ? doc.versionActive : VERSION_PAR_DEFAUT;
+export function etatAccueil(doc, maintenant, versions = [VERSION_PAR_DEFAUT]) {
+  const active = versions.includes(doc?.versionActive) ? doc.versionActive : VERSION_PAR_DEFAUT;
   const b = doc?.bascule;
   const ms = b && typeof b === 'object' ? analyserDate(b.le) : NaN;
-  const bascule = Number.isFinite(ms) && VERSIONS_ACCUEIL.includes(b.version) ? { version: b.version, le: b.le } : null;
+  const bascule = Number.isFinite(ms) && versions.includes(b.version) ? { version: b.version, le: b.le } : null;
   if (bascule && ms <= maintenant) return { versionActive: bascule.version, bascule: null, versionAffichee: bascule.version, basculeFaite: bascule };
   return { versionActive: active, bascule, versionAffichee: active, basculeFaite: null };
 }
@@ -75,17 +103,18 @@ export function etatAccueil(doc, maintenant) {
  * Refusés : version inconnue, date invalide, passée ou à plus d'un an, bascule vers la version déjà active.
  * La date est réécrite à l'heure de Paris, avec son décalage. Retour : { versionActive, bascule, sha }.
  */
-export function validerAccueil(corps, maintenant) {
+export function validerAccueil(corps, maintenant, versions) {
   if (!corps || typeof corps !== 'object' || Array.isArray(corps)) throw new ErreurValidation('Corps attendu : { versionActive, bascule, sha }.');
   const inconnus = Object.keys(corps).filter((k) => !['versionActive', 'bascule', 'sha'].includes(k));
   if (inconnus.length) throw new ErreurValidation(`Champ inconnu : ${inconnus[0]}.`);
   const { versionActive, bascule = null, sha = null } = corps;
-  if (!VERSIONS_ACCUEIL.includes(versionActive)) throw new ErreurValidation(`Version inconnue : utilisez ${VERSIONS_ACCUEIL.join(' ou ')}.`);
+  const liste = versions.join(', ');
+  if (!versions.includes(versionActive)) throw new ErreurValidation(`Version inconnue (versions du site : ${liste}).`);
   if (sha !== null && (typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha))) throw new ErreurValidation('« sha » invalide : rechargez la page.');
   if (bascule === null) return { versionActive, bascule: null, sha };
   if (typeof bascule !== 'object' || Array.isArray(bascule)) throw new ErreurValidation('« bascule » doit valoir null ou { version, le }.');
   if (Object.keys(bascule).some((k) => !['version', 'le'].includes(k))) throw new ErreurValidation('« bascule » : seulement « version » et « le ».');
-  if (!VERSIONS_ACCUEIL.includes(bascule.version)) throw new ErreurValidation(`Version programmée inconnue : utilisez ${VERSIONS_ACCUEIL.join(' ou ')}.`);
+  if (!versions.includes(bascule.version)) throw new ErreurValidation(`Version programmée inconnue (versions du site : ${liste}).`);
   if (bascule.version === versionActive) throw new ErreurValidation(`La version ${versionActive} est déjà affichée : rien à programmer.`);
   const ms = analyserDate(bascule.le);
   if (!Number.isFinite(ms)) throw new ErreurValidation('Date programmée invalide (attendu : date ISO 8601 avec décalage, par exemple 2026-12-24T18:00:00+01:00).');
@@ -117,11 +146,16 @@ async function lireFichier(gh) {
   }
 }
 
-/** Réglage pour l'admin. Retour : { versionActive, bascule, versionAffichee, basculeFaite, illisible, absent, sha, maintenant }. */
+/** Versions connues du site (clés de VERSIONS_ACCUEIL dans le dépôt), pour valider un réglage. */
+export async function versionsAccueil({ config, fetchGithub }) {
+  return lireVersions(clientGithub({ config, fetchGithub }));
+}
+
+/** Réglage pour l'admin. Retour : { versionActive, bascule, versionAffichee, basculeFaite, versions, illisible, absent, sha, maintenant }. */
 export async function lireAccueil({ config, fetchGithub, maintenant }) {
   const gh = clientGithub({ config, fetchGithub });
-  const { doc, sha, illisible } = await lireFichier(gh);
-  return { ...etatAccueil(doc, maintenant), illisible, absent: sha === null, sha, maintenant: isoParis(maintenant) };
+  const [{ doc, sha, illisible }, versions] = await Promise.all([lireFichier(gh), lireVersions(gh)]);
+  return { ...etatAccueil(doc, maintenant, versions), versions, illisible, absent: sha === null, sha, maintenant: isoParis(maintenant) };
 }
 
 /** Message du commit, lisible dans l'historique du dépôt. */
@@ -129,19 +163,19 @@ function messageCommit(avant, apres) {
   if (apres.bascule) {
     const [date, heure] = apres.bascule.le.split('T');
     const [a, m, j] = date.split('-');
-    return `Accueil : bascule vers ${apres.bascule.version} programmée le ${j}/${m}/${a} à ${heure.slice(0, 5)} (heure de Paris)`;
+    return `Accueil : passage à ${apres.bascule.version} programmé le ${j}/${m}/${a} à ${heure.slice(0, 5)} (heure de Paris)`;
   }
   if (avant.bascule && avant.versionActive === apres.versionActive) return `Accueil : programmation annulée (${apres.versionActive} reste affichée)`;
   return `Accueil : ${apres.versionActive} affichée`;
 }
 
 /** Écrit le réglage (relu sur GitHub d'abord) : un commit « Z-Survival admin ». Retour : état comme lireAccueil, plus commit. */
-export async function ecrireAccueil({ config, fetchGithub, maintenant, versionActive, bascule, sha }) {
+export async function ecrireAccueil({ config, fetchGithub, maintenant, versions, versionActive, bascule, sha }) {
   const gh = clientGithub({ config, fetchGithub });
   const { doc, sha: actuel } = await lireFichier(gh);
   const conflit = () => new ErreurImage(409, 'Le réglage de l’accueil a été modifié ailleurs entre-temps (autre onglet ou GitHub). Rechargez la page, puis recommencez.');
   if (actuel !== sha) throw conflit();
-  const avant = etatAccueil(doc, maintenant);
+  const avant = etatAccueil(doc, maintenant, versions);
   const rep = await gh.appeler(CHEMIN_ACCUEIL, {
     methode: 'PUT',
     corps: {
@@ -159,7 +193,8 @@ export async function ecrireAccueil({ config, fetchGithub, maintenant, versionAc
   try { json = await rep.json(); } catch { /* sans corps lisible : sans gravité */ }
   const nouveau = json?.content?.sha ?? null;
   return {
-    ...etatAccueil({ versionActive, bascule }, maintenant),
+    ...etatAccueil({ versionActive, bascule }, maintenant, versions),
+    versions,
     illisible: false, absent: false, sha: nouveau, maintenant: isoParis(maintenant), commit: json?.commit?.sha ?? null,
   };
 }

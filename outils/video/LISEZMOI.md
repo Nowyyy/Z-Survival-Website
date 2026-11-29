@@ -34,7 +34,8 @@ visiteurs, sauf si la v2 est déjà activée (ils voient alors la nouvelle vidé
 node outils/video/fabriquer.mjs --scene=v2
 ```
 
-Temps de la boucle (durée, tirs, affiche) : entrée de la version dans la table `VERSIONS_ACCUEIL` de `js/accueil-boucle.js`.
+Scène, dossier de sortie et temps de la boucle (durée, tirs, affiche) : entrée de la version dans la table `VERSIONS_ACCUEIL` de
+`js/accueil-boucle.js` ; une version ajoutée à la table (v3…) se fabrique avec `--scene=v3`, sans rien changer ici.
 Lot 5b : les vidéos v2 refaites le 29/11/2026 ont **exactement les mêmes empreintes** que celles fabriquées le 20/11/2026 (branche
 `video-v2-en-attente`) : la fabrication est reproductible dans ce conteneur.
 
