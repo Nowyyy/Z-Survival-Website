@@ -640,6 +640,8 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
 .admin-jeu-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .admin-jeu-detail { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; overflow-wrap: anywhere; }
 .admin-jeu-probleme { color: var(--color-action-text); font-weight: 700; }
+#jeu-pret-info[data-probleme] { color: var(--color-action-text); }
+#accueil-lien-jeu[hidden] { display: none; }
 .admin-jeu-lien { color: var(--color-action-text); align-self: flex-start; }
 .admin-jeu-compte-rendu {
   margin: 0;
