@@ -547,38 +547,89 @@ describe('version prête du jeu', () => {
   beforeEach(() => preparer());
   afterEach(() => s.fermer());
   const pret = () => s.requete('GET', '/api/admin/jeu/pret', { jeton: jt() });
-  const LIGNE = `Contrôle de publication : PRÊT À PUBLIER.\nPRÊT À PLANIFIER version=v0.9 sha=${SHA}\n`;
+  const ligne = (sha = SHA) => `Contrôle de publication : PRÊT À PUBLIER.\nPRÊT À PLANIFIER version=v0.9 sha=${sha}\n`;
+  const ci = (sha, nom, conclusion = 'success', status = 'completed') => jeu.ci.push({ name: nom, head_sha: sha, status, conclusion, created_at: '2026-12-05T10:00:00Z' });
+  // Lot publication-jeu-3 : instantané figé publication/v0.9 → main (PR 130), à côté de la PR dev → main (PR 123) du double.
+  const SHA_INST = 'c'.repeat(39) + 'd';
+  const ouvrirInstantane = (extra = {}) => { jeu.prs[130] = { titre: 'Publication V0.9', sha: SHA_INST, branche: 'publication/v0.9', ...extra }; };
 
-  test('ligne valide du propriétaire, hash en tête : version, PR et hash proposés, avec la CI', async () => {
-    jeu.ci.push({ name: 'Tests', head_sha: SHA, status: 'completed', conclusion: 'success', created_at: '2026-12-05T10:00:00Z' },
-      { name: 'Pages', head_sha: SHA, status: 'completed', conclusion: 'failure', created_at: '2026-12-05T10:00:00Z' });
-    jeu.commenter(PR, LIGNE, 'OWNER');
+  test('instantané publication/v0.9 → main préféré à dev → main : version, PR et hash proposés, Pages non vérifié sans bloquer', async () => {
+    ouvrirInstantane();
+    jeu.commenter(130, ligne(SHA_INST), 'OWNER');
+    jeu.commenter(PR, ligne(SHA), 'OWNER');
+    ci(SHA_INST, 'Tests');
     const r = await pret();
     assert.equal(r.statut, 200);
-    assert.deepEqual({ ...r.json.pret, le: undefined }, { version: 'v0.9', pr: PR, sha: SHA, le: undefined });
-    assert.deepEqual(r.json.ci, { tests: 'reussi', pages: 'echoue' });
+    assert.deepEqual({ ...r.json.pret, le: undefined }, { version: 'v0.9', pr: 130, sha: SHA_INST, le: undefined });
+    assert.equal(r.json.pr.source, 'instantane');
+    assert.equal(r.json.pr.branche, 'publication/v0.9');
+    assert.equal(r.json.pr.titre, 'Publication V0.9');
+    assert.deepEqual(r.json.ci, { tests: 'reussi', pages: 'non_verifie' });
     assert.ok(!r.texte.includes(JETON_JEU));
   });
 
+  test('repli dev → main quand aucun instantané n\'est ouvert ; Pages réussi accepté', async () => {
+    jeu.commenter(PR, ligne(SHA), 'OWNER');
+    ci(SHA, 'Tests');
+    ci(SHA, 'Pages');
+    const r = await pret();
+    assert.equal(r.json.pret.pr, PR);
+    assert.equal(r.json.pr.source, 'dev');
+    assert.deepEqual(r.json.ci, { tests: 'reussi', pages: 'reussi' });
+  });
+
+  test('ligne périmée : la tête de l\'instantané a changé → rien n\'est proposé', async () => {
+    ouvrirInstantane();
+    jeu.commenter(130, ligne(SHA_INST), 'OWNER');
+    ci(SHA_INST, 'Tests');
+    jeu.prs[130].sha = 'e'.repeat(40);
+    const r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.equal(r.json.pr.numero, 130);
+    assert.match(r.json.raison, /commits ont été ajoutés/);
+    assert.match(r.json.raison, /publication\/v0\.9 → main/);
+  });
+
+  test('« Tests » exigé réussi ; « Pages » exigé réussi s\'il existe', async () => {
+    ouvrirInstantane();
+    jeu.commenter(130, ligne(SHA_INST), 'OWNER');
+    let r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.match(r.json.raison, /« Tests » introuvable/);
+    ci(SHA_INST, 'Tests', null, 'in_progress');
+    r = await pret();
+    assert.match(r.json.raison, /« Tests » en cours/);
+    jeu.ci.length = 0;
+    ci(SHA_INST, 'Tests', 'failure');
+    r = await pret();
+    assert.match(r.json.raison, /« Tests » en échec/);
+    jeu.ci.length = 0;
+    ci(SHA_INST, 'Tests');
+    ci(SHA_INST, 'Pages', 'failure');
+    r = await pret();
+    assert.equal(r.json.pret, null);
+    assert.match(r.json.raison, /« Pages » en échec/);
+  });
+
   test('ligne d\'un inconnu ignorée (dépôt public), collaborateur accepté', async () => {
-    jeu.commenter(PR, LIGNE, 'NONE');
+    ci(SHA, 'Tests');
+    jeu.commenter(PR, ligne(SHA), 'NONE');
     let r = await pret();
     assert.equal(r.json.pret, null);
     assert.match(r.json.raison, /Pas de ligne/);
-    jeu.commenter(PR, LIGNE, 'COLLABORATOR');
+    jeu.commenter(PR, ligne(SHA), 'COLLABORATOR');
     r = await pret();
     assert.equal(r.json.pret.sha, SHA);
   });
 
-  test('ligne périmée (commits ajoutés depuis) : rien n\'est proposé', async () => {
-    jeu.commenter(PR, LIGNE, 'OWNER');
-    jeu.prs[PR].sha = 'f'.repeat(40);
+  test('branche publication/… venue d\'une copie (« fork ») ignorée', async () => {
+    ouvrirInstantane({ depot: 'intrus/Z-Survival' });
+    jeu.commenter(130, ligne(SHA_INST), 'OWNER');
     const r = await pret();
-    assert.equal(r.json.pret, null);
-    assert.match(r.json.raison, /commits ont été ajoutés/);
+    assert.equal(r.json.pr.numero, PR, 'repli sur dev → main du dépôt du jeu');
   });
 
-  test('aucune ligne, aucune Pull Request dev → main : rien n\'est proposé', async () => {
+  test('aucune ligne, aucune Pull Request : rien n\'est proposé', async () => {
     let r = await pret();
     assert.equal(r.json.pret, null);
     assert.equal(r.json.pr.numero, PR);
@@ -586,6 +637,6 @@ describe('version prête du jeu', () => {
     r = await pret();
     assert.equal(r.json.pret, null);
     assert.equal(r.json.pr, null);
-    assert.match(r.json.raison, /Aucune Pull Request/);
+    assert.match(r.json.raison, /Aucune Pull Request d'instantané/);
   });
 });

@@ -593,18 +593,29 @@ const etatCi = (runs, nom) => {
 };
 
 /**
- * Version prête à planifier : Pull Request ouverte dev → main du dépôt du jeu, et sa dernière ligne « PRÊT À PLANIFIER version=… sha=… » écrite par
- * le propriétaire ou un collaborateur (dépôt public : un commentaire d'un inconnu est ignoré), dont le hash est toujours la tête de la PR.
- * Retour : { pret: { version, pr, sha, le } | null, pr: { numero, titre, sha, adresse } | null, ci: { tests, pages } | null, raison }.
- * Rien n'est proposé sans ligne valide (décision du propriétaire).
+ * Version prête à planifier (lot publication-jeu-3, accord avec le lot 9m du jeu) : la sortie part d'un **instantané figé**, une Pull Request ouverte
+ * `publication/v0.N` → `main` (titre « Publication V0.N »), pour ne pas geler `dev` pendant l'attente ; repli : Pull Request `dev` → `main` si aucun
+ * instantané n'est ouvert. Seules les branches du dépôt du jeu lui-même comptent (jamais celles d'une copie, « fork »).
+ * Ligne lue (inchangée) : dernière « PRÊT À PLANIFIER version=… sha=… » écrite par le propriétaire ou un collaborateur (dépôt public : un commentaire
+ * d'un inconnu est ignoré), dont le hash est toujours la tête de cette Pull Request.
+ * Contrôles sur ce hash : « Tests » réussi exigé ; « Pages » réussi exigé s'il existe, sinon « non vérifié » (sans bloquer).
+ * Retour : { pret: { version, pr, sha, le } | null, pr: { numero, titre, sha, branche, source, adresse } | null, ci: { tests, pages } | null, raison }.
+ * Rien n'est proposé sans ligne valide et contrôles conformes (décision du propriétaire).
  */
+export const MOTIF_INSTANTANE = /^publication\/v\d{1,3}(?:\.\d{1,3}){1,3}(?:-[a-z0-9]{1,16})?$/i;
 export async function lireVersionPrete(acces) {
-  const proprietaire = acces.config.depotJeu.split('/')[0];
-  const lp = await appelerJeu(acces, `/pulls?state=open&base=main&head=${encodeURIComponent(`${proprietaire}:dev`)}&per_page=10`);
+  const lp = await appelerJeu(acces, '/pulls?state=open&base=main&per_page=100');
   if (lp.statut !== 200 || !Array.isArray(lp.json)) throw new ErreurJeu(502, messageRefus(lp.statut));
-  const p = lp.json[0];
-  if (!p) return { pret: null, pr: null, ci: null, raison: 'Aucune Pull Request dev → main ouverte dans le dépôt du jeu : rien n\'est prêt à planifier.' };
-  const pr = { numero: p.number, titre: String(p.title ?? '').slice(0, 200), sha: p.head?.sha ?? null,
+  const duDepot = lp.json.filter((x) => x?.base?.ref === 'main' && x?.head?.repo?.full_name === acces.config.depotJeu);
+  const recent = (a, b) => (b.number ?? 0) - (a.number ?? 0);
+  const instantanes = duDepot.filter((x) => MOTIF_INSTANTANE.test(String(x.head?.ref ?? ''))).sort(recent);
+  const dev = duDepot.filter((x) => x.head?.ref === 'dev').sort(recent);
+  const p = instantanes[0] ?? dev[0];
+  if (!p) {
+    return { pret: null, pr: null, ci: null, raison: 'Aucune Pull Request d\'instantané publication/v… → main (ni dev → main) ouverte dans le dépôt du jeu : rien n\'est prêt à planifier.' };
+  }
+  const source = instantanes[0] ? 'instantane' : 'dev';
+  const pr = { numero: p.number, titre: String(p.title ?? '').slice(0, 200), sha: p.head?.sha ?? null, branche: String(p.head?.ref ?? '').slice(0, 100), source,
     adresse: typeof p.html_url === 'string' && p.html_url.startsWith('https://github.com/') ? p.html_url : null };
   let ligne = null;
   for (let page = 1; page <= 5; page += 1) {
@@ -616,20 +627,26 @@ export async function lireVersionPrete(acces) {
     }
     if (lc.json.length < 100) break;
   }
+  const nomPr = `Pull Request n° ${pr.numero} (${pr.branche} → main)`;
   if (!ligne) {
-    return { pret: null, pr, ci: null, raison: `Pas de ligne « PRÊT À PLANIFIER » du propriétaire ou d'un collaborateur sur la Pull Request n° ${pr.numero} : l'agent du jeu ne l'a pas encore validée.` };
+    return { pret: null, pr, ci: null, raison: `Pas de ligne « PRÊT À PLANIFIER » du propriétaire ou d'un collaborateur sur la ${nomPr} : l'agent du jeu ne l'a pas encore validée.` };
   }
   if (ligne.sha !== pr.sha) {
-    return { pret: null, pr, ci: null, raison: `La ligne « PRÊT À PLANIFIER » vise ${ligne.sha.slice(0, 7)}, mais la tête de la Pull Request n° ${pr.numero} est ${String(pr.sha).slice(0, 7)} : des commits ont été ajoutés depuis. Demandez à l'agent du jeu de refaire le contrôle.` };
+    return { pret: null, pr, ci: null, raison: `La ligne « PRÊT À PLANIFIER » vise ${ligne.sha.slice(0, 7)}, mais la tête de la ${nomPr} est ${String(pr.sha).slice(0, 7)} : des commits ont été ajoutés depuis. Demandez à l'agent du jeu de refaire le contrôle.` };
   }
-  const lr = await appelerJeu(acces, `/actions/runs?head_sha=${ligne.sha}&per_page=50`);
-  const runs = lr.statut === 200 ? (lr.json?.workflow_runs ?? []) : [];
-  return {
-    pret: { version: ligne.version, pr: pr.numero, sha: ligne.sha, le: ligne.le },
-    pr,
-    ci: lr.statut === 200 ? { tests: etatCi(runs, 'Tests'), pages: etatCi(runs, 'Pages') } : null,
-    raison: null,
-  };
+  const lr = await appelerJeu(acces, `/actions/runs?head_sha=${ligne.sha}&per_page=100`);
+  if (lr.statut !== 200) return { pret: null, pr, ci: null, raison: `Contrôles du jeu illisibles sur ce hash (${messageRefus(lr.statut)}) : réessayez.` };
+  const runs = lr.json?.workflow_runs ?? [];
+  const ci = { tests: etatCi(runs, 'Tests'), pages: etatCi(runs, 'Pages') };
+  if (ci.pages === 'absent') ci.pages = 'non_verifie';
+  const libelles = { echoue: 'en échec', en_cours: 'en cours', absent: 'introuvable' };
+  if (ci.tests !== 'reussi') {
+    return { pret: null, pr, ci, raison: `« Tests » ${libelles[ci.tests]} sur ${ligne.sha.slice(0, 7)} : il doit être réussi avant de planifier.` };
+  }
+  if (ci.pages !== 'reussi' && ci.pages !== 'non_verifie') {
+    return { pret: null, pr, ci, raison: `« Pages » ${libelles[ci.pages]} sur ${ligne.sha.slice(0, 7)} : il doit être réussi avant de planifier.` };
+  }
+  return { pret: { version: ligne.version, pr: pr.numero, sha: ligne.sha, le: ligne.le }, pr, ci, raison: null };
 }
 
 // ---------- Réponses pour l'admin ----------
