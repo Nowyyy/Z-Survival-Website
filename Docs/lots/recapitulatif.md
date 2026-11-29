@@ -153,6 +153,10 @@ Dépôt : `Nowyyy/Z-Survival-Website` · Bilans détaillés : un fichier par lot
   avant l'heure, le changement de l'accueil est retiré (le site ne change pas) ; à l'annulation, choix de retirer aussi l'accueil. Bouton « Récupérer la
   version prête » (ligne `PRÊT À PLANIFIER` de l'agent du jeu sur la PR `dev` → `main`). Bilan : `Docs/lots/lot-publication-jeu-2.md`.
 
+## Lot publication-jeu-3 — Instantané publication/v0.N (accord avec le lot 9m du jeu)
+- « Récupérer la version prête » cherche la PR de l'instantané figé `publication/v0.N` → `main` (repli `dev` → `main`), exige « Tests » réussi et « Pages »
+  réussi s'il existe (sinon « non vérifié sur l'instantané »). Bilan : `Docs/lots/lot-publication-jeu-3.md`.
+
 ## Scène de l'accueil : retours 11 à 19 (PR #55, #57, #62, #63, #66, #68 à #70, #73)
 - Zombie corrigé (épaules, bras qui griffe, bouche qui s'ouvre quand il tend le bras), **personnage 2 en militaire**, zombie tourné vers le
   personnage 1.

@@ -75,7 +75,26 @@ banc.jeu.ci.push({ name: 'Tests', head_sha: SHA, status: 'completed', conclusion
 await page.click('#jeu-recuperer');
 await attendreInfo('Validé par l’agent du jeu');
 verifier(await page.inputValue('#jeu-version') === 'v0.9' && await page.inputValue('#jeu-pr') === String(PR) && await page.inputValue('#jeu-sha') === SHA
-  && (await page.textContent('#jeu-pret-info')).includes('Tests réussi, Pages réussi'), 'version prête validée : version, Pull Request et hash remplis, CI affichée');
+  && (await page.textContent('#jeu-pret-info')).includes('Tests réussi, Pages réussi') && (await page.textContent('#jeu-pret-info')).includes('repli dev → main'),
+  'version prête validée (repli dev → main, aucun instantané) : version, Pull Request et hash remplis, contrôles affichés');
+
+// Lot publication-jeu-3 : instantané figé publication/v0.9 → main (titre « Publication V0.9 »), préféré à dev → main.
+const SHA_INST = 'fedcba9876543210fedcba9876543210fedcba98';
+banc.jeu.prs[130] = { titre: 'Publication V0.9', sha: SHA_INST, branche: 'publication/v0.9' };
+banc.jeu.commenter(130, `PRÊT À PLANIFIER version=v0.9 sha=${SHA_INST}`, 'OWNER');
+banc.jeu.ci.push({ name: 'Tests', head_sha: SHA_INST, status: 'completed', conclusion: 'success', created_at: new Date().toISOString() });
+await page.evaluate(() => { document.getElementById('jeu-pret-info').textContent = ''; });
+await page.click('#jeu-recuperer');
+await attendreInfo('Validé par l’agent du jeu');
+const infoInst = await page.textContent('#jeu-pret-info');
+verifier(await page.inputValue('#jeu-pr') === '130' && await page.inputValue('#jeu-sha') === SHA_INST && infoInst.includes('instantané publication/v0.9 → main')
+  && infoInst.includes('Pages : non vérifié sur l’instantané'), 'instantané trouvé : PR publication/v0.9 → main préférée, « Pages : non vérifié sur l’instantané » sans bloquer');
+banc.jeu.prs[130].sha = '0'.repeat(40);
+await page.evaluate(() => { document.getElementById('jeu-pret-info').textContent = ''; });
+await page.click('#jeu-recuperer');
+await attendreInfo('Rien de prêt');
+verifier((await page.textContent('#jeu-pret-info')).includes('commits ont été ajoutés'), 'tête de l’instantané changée : ligne périmée, rien de proposé');
+banc.jeu.prs[130].ouverte = false;
 
 await page.fill('#jeu-version', 'v0.9');
 await page.fill('#jeu-pr', String(PR));

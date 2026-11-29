@@ -69,11 +69,12 @@ export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () 
       return new Response(null, { status: 204 });
     }
     let m;
-    // Lot publication-jeu-2 : Pull Requests ouvertes dev → main (pr.ouverte !== false, pr.branche ?? 'dev').
+        // Lot publication-jeu-3 : instantanés publication/v0.N → main (pr.branche), dev → main par défaut ; pr.depot : copie (« fork ») d'où vient la branche.
     if (chemin === '/pulls' && methode === 'GET') {
-      const tete = (url.searchParams.get('head') ?? '').split(':').pop();
-      const liste = Object.entries(etat.prs).filter(([, pr]) => pr.ouverte !== false && (pr.branche ?? 'dev') === tete && url.searchParams.get('base') === 'main');
-      return json(liste.map(([n, pr]) => ({ number: Number(n), title: pr.titre, state: 'open', head: { sha: pr.sha, ref: pr.branche ?? 'dev' }, base: { ref: 'main' },
+      const tete = url.searchParams.get('head')?.split(':').pop();
+      const liste = Object.entries(etat.prs).filter(([, pr]) => pr.ouverte !== false && (!tete || (pr.branche ?? 'dev') === tete) && url.searchParams.get('base') === 'main');
+      return json(liste.map(([n, pr]) => ({ number: Number(n), title: pr.titre, state: 'open',
+        head: { sha: pr.sha, ref: pr.branche ?? 'dev', repo: { full_name: pr.depot ?? depot } }, base: { ref: 'main' },
         html_url: `https://github.com/${depot}/pull/${n}` })));
     }
     if ((m = /^\/pulls\/(\d+)$/.exec(chemin))) {

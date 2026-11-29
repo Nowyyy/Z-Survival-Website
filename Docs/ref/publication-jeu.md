@@ -8,14 +8,14 @@ Depuis l'admin (**Menu → Jeu**), planifier la sortie d'une version du jeu (dé
   "pr":123,"sha":"<hash validé>","heure":"2026-12-05T19:00:00+01:00","essai":false,"id":"<identifiant unique>"}}` ; `heure` : heure de Paris avec son décalage.
 - **Quand** : **H − 30 min** (le mécanisme refuse moins de 10 min et plus de 5 h avant). **Essai à blanc** (`essai: true`, rien n'est publié) : tout de suite,
   avec l'heure prévue si elle est saisie, sinon maintenant + 30 min ; le mécanisme ne contrôle que l'heure et dit si elle serait acceptée.
+- **Instantané** : la sortie part d'une PR figée `publication/v0.N` → `main` (titre « Publication V0.N »), pour ne pas geler `dev` ; `pr` et `sha` = cette PR.
 - **Suivi** : exécution `Publication <version> <id>` dans `…/actions/runs?event=repository_dispatch` (puis `workflow_dispatch`), étapes `…/runs/{id}/jobs`,
-  compte rendu = commentaire du mécanisme sur la PR. **Annulation** : `POST …/actions/runs/{id}/cancel`.
+  compte rendu = commentaire du mécanisme sur la PR, qui cite l'`id` (confirmé par le jeu). **Annulation** : `POST …/actions/runs/{id}/cancel`.
 
 ## Jeton du jeu et tâche planifiée (le propriétaire, une fois ; jamais dans le dépôt, le navigateur ni les journaux)
 1. GitHub → photo → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
 2. **Token name** `Z-Survival publication` ; **Expiration** au choix ; **Repository access** : *Only select repositories* → **Nowyyy/Z-Survival** seulement.
-3. **Repository permissions** : **Contents** *Read and write*, **Actions** *Read and write*, **Pull requests** *Read-only* (**Metadata** *Read-only* : automatique).
-   **Generate token**, copier `github_pat_…` (montré une seule fois).
+3. **Repository permissions** : **Contents** *Read and write*, **Actions** *Read and write*, **Pull requests** *Read-only* (**Metadata** : automatique). **Generate token**, copier `github_pat_…`.
 4. Console Google Cloud, projet `z-survival-website` → Cloud Shell (**>_**) → coller cette ligne, Entrée, puis coller le jeton (rien ne s'affiche : normal) :
    `bash <(curl -fsSL https://raw.githubusercontent.com/Nowyyy/Z-Survival-Website/main/serveur/deploiement/installer-gcp.sh) --publication-jeu`
 5. Le script vérifie le jeton (dépôt et exécutions lisibles), le range dans **Secret Manager** (`github-jeton-jeu`, europe-west3), donne au seul compte
@@ -25,7 +25,7 @@ Depuis l'admin (**Menu → Jeu**), planifier la sortie d'une version du jeu (dé
 
 ## Déclenchement et précision
 - **Site** : la bascule programmée de l'accueil (`contenus/accueil.json`) est appliquée par le navigateur du visiteur à l'ouverture de la page : à la seconde
-  près pour toute page ouverte après l'heure, si elle est programmée ≥ 15 min avant (republication 20 à 45 s). Seule programmation du site aujourd'hui.
+  près pour toute page ouverte après l'heure, si elle est programmée ≥ 15 min avant (republication 20 à 45 s). Seule programmation du site.
 - **Jeu** : Cloud Run s'endort (0 instance, processeur facturé pendant les requêtes) : la tâche Cloud Scheduler le réveille chaque minute ; le serveur vérifie
   le jeton OIDC (clés de Google, audience = adresse du service, compte `planificateur-site`), envoie à la première minute ≥ H − 30 **une seule fois**
   (verrou SQL), « trop tard » après H − 11, puis suit l'exécution. Le mécanisme du jeu fait la bascule à l'heure dite.
@@ -34,8 +34,8 @@ Depuis l'admin (**Menu → Jeu**), planifier la sortie d'une version du jeu (dé
   la programmation de l'accueil est **retirée** (le site ne change pas) ; plus tard : alerte « il changera quand même ».
 
 ## Gestes dans l'admin (Menu → Jeu)
-1. **Récupérer la version prête** : remplit version, PR et hash si l'agent du jeu a posté sur la PR `dev` → `main` la ligne `PRÊT À PLANIFIER version=v0.9
-   sha=<40 caractères>` (compte du propriétaire ou d'un collaborateur, hash toujours en tête ; CI « Tests » et « Pages » affichée), sinon la raison.
+1. **Récupérer la version prête** : PR ouverte de l'instantané `publication/v*` → `main` (repli : `dev` → `main`), ligne `PRÊT À PLANIFIER version=v0.N sha=<40>`
+   du propriétaire ou d'un collaborateur, hash = tête de la PR, « Tests » réussi, « Pages » réussi s'il existe (sinon « non vérifié ») ; sinon la raison.
 2. **Liée à** : choisir la bascule programmée de l'accueil (son heure est reprise) ; ou, dans **Accueil**, « Reprendre l'heure de la sortie du jeu ».
 3. **Essai à blanc** → résultat et compte rendu sous « Essais à blanc ». 4. **Planifier la sortie…** → récapitulatif (version, PR, hash, heure de Paris
    et UTC, envoi, liaison) à confirmer. Refus : heure passée, à moins de 40 min, heure inexistante ou double au changement d'heure, deuxième sortie.

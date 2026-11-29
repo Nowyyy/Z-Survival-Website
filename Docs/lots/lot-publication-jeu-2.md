@@ -51,10 +51,10 @@ pour les visiteurs. Fiche : `Docs/ref/publication-jeu.md`.
 - Programmer un article (« Incoming Transmission ») ou l'apparition d'une section, pour les lier eux aussi à la sortie du jeu.
 - Annonce Discord automatique quand la sortie du jeu est publiée ou échoue.
 
-## Texte à transmettre à l'agent du jeu (lot 9m)
-> Quand le contrôle de publication répond « PRÊT À PUBLIER » pour la Pull Request `dev` → `main`, poste sur cette Pull Request un commentaire (depuis le
-> compte du propriétaire) contenant **exactement une ligne** : `PRÊT À PLANIFIER version=v0.9 sha=<hash complet de la tête de dev, 40 caractères>`.
-> Reposte une nouvelle ligne si la tête de `dev` change. L'admin du site lit cette ligne, vérifie que le hash est toujours la tête de la PR et pré-remplit
+## Texte à transmettre à l'agent du jeu (lot 9m) — corrigé au lot publication-jeu-3
+> Quand le contrôle de publication répond « PRÊT À PUBLIER » pour la Pull Request de l'instantané `publication/v0.N` → `main`, poste sur cette Pull Request
+> un commentaire (depuis le compte du propriétaire) contenant **exactement une ligne** : `PRÊT À PLANIFIER version=v0.N sha=<hash complet de la tête de la
+> Pull Request de l'instantané, 40 caractères>`. Reposte une nouvelle ligne si la tête de cette Pull Request change. L'admin du site lit cette ligne, vérifie que le hash est toujours la tête de la PR et pré-remplit
 > la planification.
 
 ## À faire par moi

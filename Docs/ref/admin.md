@@ -250,8 +250,10 @@ seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Me
 **Menu → Jeu** planifie la sortie d'une nouvelle version du jeu pour qu'elle tombe à la même minute qu'une publication programmée du site
 (aujourd'hui : le changement programmé de l'accueil, section 12). Fiche complète : [`Docs/ref/publication-jeu.md`](publication-jeu.md).
 1. Quand l'agent du jeu dit « PRÊT À PLANIFIER », toucher **Récupérer la version prête** : version, Pull Request et hash se remplissent s'il a
-   posté sa ligne `PRÊT À PLANIFIER version=… sha=…` sur la Pull Request `dev` → `main` (et que le hash est toujours en tête) ; l'état des contrôles du
-   jeu (Tests, Pages) s'affiche. Sinon, la raison s'affiche et rien n'est rempli : saisir la version et la Pull Request, puis **Lire la Pull Request**.
+   posté sa ligne `PRÊT À PLANIFIER version=… sha=…` sur la Pull Request de l'**instantané** `publication/v0.N` → `main` (titre « Publication V0.N » ;
+   à défaut, sur la Pull Request `dev` → `main`), que le hash est toujours la tête de cette Pull Request et que « Tests » est réussi sur ce hash (« Pages »
+   aussi s'il existe, sinon « Pages : non vérifié sur l'instantané », sans bloquer). Sinon, la raison s'affiche et rien n'est rempli : saisir la version
+   et la Pull Request, puis **Lire la Pull Request**.
 2. **Liée à** : choisir le changement programmé de l'accueil, dont l'heure est reprise (ou, dans **Accueil**, « Reprendre l'heure de la
    sortie du jeu »). La date et l'heure sont **à l'heure de Paris** ; l'heure UTC et l'heure d'envoi au jeu (30 minutes avant) s'affichent.
 3. **Essai à blanc** : envoyé tout de suite, rien n'est publié ; le résultat et le compte rendu du mécanisme s'affichent dans « Essais à blanc ».
