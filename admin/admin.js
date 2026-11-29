@@ -374,6 +374,7 @@ function choisirOnglet(langue) {
     onglet.tabIndex = actif ? 0 : -1;
     $(`panneau-${l}`).hidden = !actif;
   }
+  planifierDirect();
 }
 document.querySelectorAll('#ecran-editeur .admin-onglet').forEach((b) => {
   b.addEventListener('click', () => choisirOnglet(b.dataset.langue));
@@ -408,6 +409,7 @@ async function ouvrirEditeur(id, { formulaire = null } = {}) {
     slugManuel = true;
   }
   majEtat();
+  planifierDirect();
   if (!courant) $('titre_fr').focus();
 }
 
@@ -569,6 +571,7 @@ function majImage() {
     etat.textContent = 'Image choisie, pas encore envoyée : touchez « Envoyer l’image ».';
     etat.hidden = false;
   } else if (!image) etat.hidden = true;
+  planifierDirect();
 }
 
 $('image-apercu').addEventListener('error', () => {
@@ -851,24 +854,46 @@ $('bouton-supprimer').addEventListener('click', () => {
 
 let langueApercu = 'fr';
 
-function rendreApercu() {
+// Carte et article tels que sur le site, dans la langue lang, rendus dans les zones carte, article et note (ids). Sert à la fenêtre
+// « Aperçu » et à l'aperçu en direct de l'ordinateur.
+function rendreApercuDans({ lang, carte: zoneCarte, article: zoneArticle, note: zoneNote, idTitre }) {
   const f = lireFormulaire();
   const brut = { ...f, date_publication: f.date_publication ?? courant?.date_publication ?? new Date().toISOString() };
-  const article = versionPublique(brut, langueApercu);
+  const article = versionPublique(brut, lang);
   const source = fichierChoisi ? apercusLocaux.get(fichierChoisi) : apercusLocaux.get(f.image);
-  const options = { lang: langueApercu, textes: TEXTES[langueApercu].news, prefixe: '../', source };
+  const options = { lang, textes: TEXTES[lang].news, prefixe: '../', source };
   const carte = construireCarte(article, options);
   carte.addEventListener('click', (e) => e.preventDefault());
-  $('apercu-carte').replaceChildren(carte);
-  $('apercu-article').replaceChildren(construireArticle(article, { ...options, idTitre: 'apercu-article-titre' }));
-  document.querySelectorAll('[data-apercu]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.apercu === langueApercu)));
+  $(zoneCarte).replaceChildren(carte);
+  $(zoneArticle).replaceChildren(construireArticle(article, { ...options, idTitre }));
   const notes = [];
-  if (langueApercu === 'en' && article.langue === 'fr') notes.push('Pas de titre anglais : le site anglais montre la version française, avec la mention « (FR) ».');
+  if (lang === 'en' && article.langue === 'fr') notes.push('Pas de titre anglais : le site anglais montre la version française, avec la mention « (FR) ».');
   if (!f.date_publication) notes.push('Date affichée : celle d’aujourd’hui (la vraie date sera celle de la publication).');
   if (fichierChoisi) notes.push('Image choisie mais pas encore envoyée.');
-  $('apercu-note').textContent = notes.join(' ');
-  $('apercu-note').hidden = notes.length === 0;
+  $(zoneNote).textContent = notes.join(' ');
+  $(zoneNote).hidden = notes.length === 0;
 }
+function rendreApercu() {
+  rendreApercuDans({ lang: langueApercu, carte: 'apercu-carte', article: 'apercu-article', note: 'apercu-note', idTitre: 'apercu-article-titre' });
+  document.querySelectorAll('[data-apercu]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.apercu === langueApercu)));
+}
+
+// Aperçu en direct (ordinateur, 1100 px et plus : css/admin.css le montre à droite du texte) : refait à chaque frappe, changement
+// d'onglet ou d'image, une fois par image affichée au plus ; dans la langue de l'onglet choisi. Rien n'est fait sur téléphone.
+const ECRAN_LARGE = window.matchMedia('(min-width: 1100px)');
+let directPrevu = 0;
+function planifierDirect() {
+  if (directPrevu) return;
+  directPrevu = requestAnimationFrame(() => {
+    directPrevu = 0;
+    if (!ECRAN_LARGE.matches || ecrans.editeur.hidden) return;
+    const lang = $('onglet-en').getAttribute('aria-selected') === 'true' ? 'en' : 'fr';
+    rendreApercuDans({ lang, carte: 'direct-carte', article: 'direct-article', note: 'direct-note', idTitre: 'direct-article-titre' });
+  });
+}
+$('formulaire-article').addEventListener('input', planifierDirect);
+$('formulaire-article').addEventListener('change', planifierDirect);
+ECRAN_LARGE.addEventListener('change', planifierDirect);
 
 function fermerApercu() {
   if ($('apercu').open) $('apercu').close();

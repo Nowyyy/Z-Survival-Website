@@ -587,3 +587,111 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   backdrop-filter: none;
 }
 #ecran-accueil .admin-actions > * { flex: 1 1 12rem; }
+
+/* ==========================================================================================================================
+   Ordinateur (1100 px et plus ; demande du propriétaire) : l'admin occupe toute la largeur de l'écran. Téléphone et tablette :
+   rien ne change (aucune règle ci-dessous ne s'y applique, sauf l'aperçu en direct, caché).
+   ========================================================================================================================== */
+.admin-direct { display: none; }
+@media (min-width: 1100px) {
+  .admin-principal {
+    --marge: clamp(24px, 2.6vw, 48px); /* marges de la page ; la barre « ← Articles » et les actions les suivent */
+    max-width: 120rem;
+  }
+  .admin-entete { --marge: clamp(24px, 2.6vw, 48px); }
+  .admin-titre { font-size: 3rem; }
+  #ecran-connexion { width: 100%; max-width: 30rem; margin: 0 auto; }
+
+  /* Liste : « Pages du site » dans une colonne à gauche (collée pendant le défilement), articles en grille à droite. */
+  #ecran-liste { display: grid; grid-template-columns: 21rem minmax(0, 1fr); column-gap: 32px; align-items: start; }
+  #ecran-liste > * { grid-column: 2; }
+  #ecran-liste > .admin-pages {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    position: sticky;
+    top: calc(var(--admin-haut-entete) + 16px);
+    margin: 0;
+  }
+  #ecran-liste > #actualiser { justify-self: start; }
+  .admin-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 12px; }
+  .admin-article { height: 100%; }
+
+  /* Éditeur : texte à gauche (grand champ), image et publication dessous côte à côte, aperçu en direct à droite. */
+  #formulaire-article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(26rem, 0.95fr);
+    column-gap: 24px;
+    row-gap: 14px;
+    align-items: start;
+  }
+  #formulaire-article > * { grid-column: 1 / 3; }
+  #formulaire-article > #carte-image { grid-column: 1; height: 100%; }
+  #formulaire-article > #carte-publication { grid-column: 2; height: 100%; }
+  #formulaire-article > .admin-actions,
+  #formulaire-article > .admin-zone-danger { grid-column: 1 / -1; }
+  #formulaire-article > .admin-direct {
+    grid-column: 3;
+    grid-row: 1 / span 5;
+    position: sticky;
+    top: calc(var(--admin-haut-entete) + var(--admin-haut-retour) + 12px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: calc(100vh - var(--admin-haut-entete) - var(--admin-haut-retour) - 96px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  #formulaire-article textarea { min-height: max(18rem, 46vh); }
+  .admin-direct .admin-apercu-carte { max-width: 20rem; }
+
+  /* Page « À propos » : bloc du jeu et bloc du studio côte à côte, dans chaque langue. */
+  #page-panneau-fr, #page-panneau-en {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-flow: column;
+    column-gap: 32px;
+    row-gap: 12px;
+    align-content: start;
+  }
+  #page-panneau-fr { grid-template-rows: auto auto auto; }
+  #page-panneau-en { grid-template-rows: auto auto auto auto; }
+  #page-panneau-en > .admin-aide { grid-column: 1 / -1; grid-row: 1; }
+  #page-panneau-fr .admin-bloc-titre, #page-panneau-en .admin-bloc-titre { margin-top: 0; padding-top: 0; border-top: 0; }
+  #page-panneau-fr textarea, #page-panneau-en textarea { min-height: 16rem; }
+
+  /* Bandeau d'alerte : messages en grille. */
+  .admin-bandeau-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(30rem, 1fr)); gap: 12px; }
+  #bandeau-ajouter { justify-self: start; width: auto; }
+
+  /* Aperçu de partage : formulaire et aperçu côte à côte. */
+  #ecran-partage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  #ecran-partage > * { grid-column: 1 / -1; }
+  #ecran-partage > #formulaire-partage { grid-column: 1; }
+  #ecran-partage > #formulaire-partage + .admin-carte { grid-column: 2; }
+  #formulaire-partage textarea { min-height: 10rem; }
+  .admin-partage-carte { max-width: 520px; }
+
+  /* Armes : page entière (plus de largeur limitée), armes du chapitre en grille. */
+  .admin-principal:has(#ecran-armes:not([hidden])) { max-width: 120rem; }
+  .admin-armes-mise-en-page { grid-template-columns: 15rem minmax(0, 1fr); gap: 32px; }
+  .admin-armes-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(28rem, 1fr)); gap: 16px; align-items: start; }
+
+  /* Accueil : réglages à gauche (public, aperçu, programmation), versions en grille à droite. */
+  #ecran-accueil {
+    display: grid;
+    grid-template-columns: minmax(24rem, 30rem) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto 1fr auto;
+    column-gap: 32px;
+    align-items: start;
+  }
+  #ecran-accueil > * { grid-column: 1 / -1; }
+  #ecran-accueil > .admin-accueil-etat { grid-column: 1; grid-row: 4; }
+  #ecran-accueil > .admin-carte:has(#accueil-apercu-etat) { grid-column: 1; grid-row: 5; }
+  #ecran-accueil > #accueil-carte-programmer { grid-column: 1; grid-row: 6; }
+  #ecran-accueil > .admin-accueil-bloc-versions { grid-column: 2; grid-row: 4 / span 3; }
+  #ecran-accueil > #erreur-accueil { grid-row: 7; }
+  .admin-accueil-versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); align-items: start; }
+  .admin-accueil-titre-versions { margin-top: 0; }
+}
+/* Bloc des versions de l'accueil : même espacement que les autres éléments de l'écran (téléphone compris). */
+.admin-accueil-bloc-versions { display: flex; flex-direction: column; gap: 14px; }
