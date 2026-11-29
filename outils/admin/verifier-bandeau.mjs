@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { demarrerBanc } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -54,7 +54,7 @@ const { page, contexte, erreurs } = await nouvellePage();
 await connecter(page);
 const ordre = await page.$$eval('.admin-pages button', (bs) => bs.map((b) => b.id));
 verifier(ordre.slice(0, 3).join() === 'ouvrir-page-a-propos,ouvrir-bandeau,ouvrir-partage', `« Pages du site » : « À propos », « Bandeau d’alerte », puis « Aperçu de partage » (lot 3f) (${ordre.join(', ')})`);
-await page.click('#ouvrir-bandeau');
+await ouvrirDepuisListe(page, 'bandeau');
 await page.waitForSelector('#ecran-bandeau:not([hidden])');
 let liste = await textesListe(page);
 verifier(JSON.stringify(liste.map((m) => m.fr)) === JSON.stringify(initial.map((m) => m.fr)), `messages lus dans contenus/bandeau.json (${liste.length})`);
@@ -137,7 +137,7 @@ await page.click('#bandeau-annuler');
 liste = await textesListe(page);
 verifier(liste[0].fr === 'Horde signalée près du supermarché' && await page.textContent('#bandeau-statut') !== 'Non enregistré', '« Annuler les changements » revient à la dernière version enregistrée');
 await page.click('#bandeau-retour');
-await page.click('#ouvrir-bandeau');
+await ouvrirDepuisListe(page, 'bandeau');
 await page.waitForSelector('#ecran-bandeau:not([hidden])');
 verifier((await textesListe(page))[0].fr === 'Modifié sur GitHub', 'rouvrir le bandeau relit la version de GitHub');
 verifier(erreurs.filter((e) => !/409/.test(e)).length === 0, `aucune erreur console inattendue (${erreurs.join(' | ')})`);
@@ -147,7 +147,7 @@ console.log('\n# Largeurs');
 for (const [l, h] of [[320, 568], [1440, 900]]) {
   const v = await nouvellePage(l, h);
   await connecter(v.page);
-  await v.page.click('#ouvrir-bandeau');
+  await ouvrirDepuisListe(v.page, 'bandeau');
   await v.page.waitForSelector('#ecran-bandeau:not([hidden])');
   const r = await v.page.evaluate(() => ({
     debord: document.documentElement.scrollWidth - innerWidth,

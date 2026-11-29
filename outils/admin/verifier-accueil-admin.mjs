@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { demarrerBanc } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
 import { CLE_APERCU, DUREE_APERCU_MAX_MS, VERSIONS_ACCUEIL } from '../../js/accueil-boucle.js';
 
 const require = createRequire(import.meta.url);
@@ -53,7 +53,7 @@ async function connecter(page) {
   await page.waitForSelector('#ecran-liste:not([hidden])');
 }
 async function ouvrirAccueil(page) {
-  await page.click('#ouvrir-accueil');
+  await ouvrirDepuisListe(page, 'accueil');
   await page.waitForSelector('#ecran-accueil:not([hidden])');
   await page.waitForFunction(() => document.querySelector('#accueil-version').textContent !== '…');
 }

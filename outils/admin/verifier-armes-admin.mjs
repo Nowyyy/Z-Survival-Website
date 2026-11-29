@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { demarrerBanc } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -45,7 +45,7 @@ async function connecter(page) {
   await page.waitForSelector('#ecran-liste:not([hidden])');
 }
 async function ouvrirArmes(page) {
-  await page.click('#ouvrir-armes');
+  await ouvrirDepuisListe(page, 'armes');
   await page.waitForSelector('#ecran-armes:not([hidden]) #armes-liste li');
 }
 const carte = (id) => `#armes-liste li:has(img[src$="/${id}-mini.webp"])`;

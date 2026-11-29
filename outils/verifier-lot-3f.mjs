@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { demarrerBanc } from './admin/banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './admin/banc.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -47,7 +47,7 @@ console.log('\n# Admin : aperçu de partage');
 {
   const { page, contexte, erreurs } = await nouvellePage();
   await connecter(page);
-  await page.click('#ouvrir-partage');
+  await ouvrirDepuisListe(page, 'partage');
   await page.waitForSelector('#ecran-partage:not([hidden])');
   const titre0 = meta(initial, 'property', 'og:title');
   const desc0 = meta(initial, 'property', 'og:description');
@@ -96,7 +96,7 @@ console.log('\n# Admin : aperçu de partage');
 for (const [l, h] of [[320, 568], [1440, 900]]) {
   const v = await nouvellePage(l, h);
   await connecter(v.page);
-  await v.page.click('#ouvrir-partage');
+  await ouvrirDepuisListe(v.page, 'partage');
   await v.page.waitForSelector('#ecran-partage:not([hidden])');
   const debord = await v.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   verifier(debord <= 0 && v.erreurs.length === 0, `admin ${l} × ${h} : rien ne dépasse, aucune erreur console`);

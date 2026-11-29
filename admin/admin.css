@@ -593,7 +593,47 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
    rien ne change (aucune règle ci-dessous ne s'y applique, sauf l'aperçu en direct, caché).
    ========================================================================================================================== */
 .admin-direct { display: none; }
+.admin-menu { display: none; }
 @media (min-width: 1100px) {
+  /* Menu de gauche (demande du propriétaire) : les catégories, toujours visibles, quel que soit l'écran ; le contenu se décale d'autant. */
+  :root { --admin-largeur-menu: 14rem; }
+  .admin-menu:not([hidden]) {
+    position: fixed;
+    z-index: 8;
+    top: var(--admin-haut-entete);
+    bottom: 0;
+    left: 0;
+    display: block;
+    width: var(--admin-largeur-menu);
+    padding: 20px 14px calc(20px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    overflow-y: auto;
+    background: rgb(5 5 5 / 94%);
+    border-right: 1px solid var(--color-surface-raised);
+  }
+  .admin-menu-liste { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .admin-menu-lien {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--touch-target);
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .admin-menu-lien:hover { border-color: var(--color-border); color: var(--color-text); }
+  .admin-menu-lien:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .admin-menu-lien[aria-current="page"] { border-color: var(--color-action); background: #1d0b0b; color: var(--color-text); box-shadow: inset 3px 0 0 var(--color-action); }
+  body.avec-menu .admin-principal { margin-left: var(--admin-largeur-menu); margin-right: 0; }
+  /* « ← Articles » fait doublon avec « Articles » du menu : caché ; la barre collée garde le statut de l'écran, à droite. */
+  .admin-barre-retour > .admin-bouton-discret:first-child { display: none; }
+  .admin-barre-retour { justify-content: flex-end; }
+
   .admin-principal {
     --marge: clamp(24px, 2.6vw, 48px); /* marges de la page ; la barre « ← Articles » et les actions les suivent */
     max-width: 120rem;
@@ -602,17 +642,9 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   .admin-titre { font-size: 3rem; }
   #ecran-connexion { width: 100%; max-width: 30rem; margin: 0 auto; }
 
-  /* Liste : « Pages du site » dans une colonne à gauche (collée pendant le défilement), articles en grille à droite. */
-  #ecran-liste { display: grid; grid-template-columns: 21rem minmax(0, 1fr); column-gap: 32px; align-items: start; }
-  #ecran-liste > * { grid-column: 2; }
-  #ecran-liste > .admin-pages {
-    grid-column: 1;
-    grid-row: 1 / span 4;
-    position: sticky;
-    top: calc(var(--admin-haut-entete) + 16px);
-    margin: 0;
-  }
-  #ecran-liste > #actualiser { justify-self: start; }
+  /* Liste : le menu de gauche remplace « Pages du site » ; articles en grille sur toute la largeur. */
+  #ecran-liste > .admin-pages { display: none; }
+  #ecran-liste > #actualiser { align-self: flex-start; }
   .admin-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 12px; }
   .admin-article { height: 100%; }
 
@@ -660,7 +692,7 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   #page-panneau-fr textarea, #page-panneau-en textarea { min-height: 16rem; }
 
   /* Bandeau d'alerte : messages en grille. */
-  .admin-bandeau-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(30rem, 1fr)); gap: 12px; }
+  .admin-bandeau-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: 12px; }
   #bandeau-ajouter { justify-self: start; width: auto; }
 
   /* Aperçu de partage : formulaire et aperçu côte à côte. */
@@ -674,12 +706,12 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   /* Armes : page entière (plus de largeur limitée), armes du chapitre en grille. */
   .admin-principal:has(#ecran-armes:not([hidden])) { max-width: 120rem; }
   .admin-armes-mise-en-page { grid-template-columns: 15rem minmax(0, 1fr); gap: 32px; }
-  .admin-armes-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(28rem, 1fr)); gap: 16px; align-items: start; }
+  .admin-armes-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: 16px; align-items: start; }
 
   /* Accueil : réglages à gauche (public, aperçu, programmation), versions en grille à droite. */
   #ecran-accueil {
     display: grid;
-    grid-template-columns: minmax(24rem, 30rem) minmax(0, 1fr);
+    grid-template-columns: minmax(22rem, 26rem) minmax(0, 1fr);
     grid-template-rows: auto auto auto auto auto 1fr auto;
     column-gap: 32px;
     align-items: start;
@@ -690,7 +722,7 @@ html:has(body.admin) { scroll-padding-top: calc(var(--admin-haut-entete) + var(-
   #ecran-accueil > #accueil-carte-programmer { grid-column: 1; grid-row: 6; }
   #ecran-accueil > .admin-accueil-bloc-versions { grid-column: 2; grid-row: 4 / span 3; }
   #ecran-accueil > #erreur-accueil { grid-row: 7; }
-  .admin-accueil-versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); align-items: start; }
+  .admin-accueil-versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); align-items: start; }
   .admin-accueil-titre-versions { margin-top: 0; }
 }
 /* Bloc des versions de l'accueil : même espacement que les autres éléments de l'écran (téléphone compris). */

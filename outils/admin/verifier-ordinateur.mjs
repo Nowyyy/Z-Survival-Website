@@ -2,9 +2,10 @@
 // Banc local (outils/admin/banc.mjs). À 1100, 1440 et 1920 px : la page occupe la largeur (plus de colonne étroite au milieu), rien ne
 // dépasse, et chaque écran a sa mise en page en colonnes (fiches denses des armes et des versions : deux colonnes à partir de 1440 px) (liste, éditeur avec aperçu en direct, « À propos », bandeau, partage, armes,
 // accueil) ; l'aperçu en direct suit la frappe et l'onglet de langue. À 375 et 1024 px : mise en page d'avant (une colonne, aperçu en
-// direct caché). Aucune erreur console.
+// direct caché, pas de menu de gauche). Menu de gauche (ordinateur) : six catégories dans l'ordre demandé, toujours visible, entrée de
+// l'écran affiché marquée, navigation directe d'un écran à l'autre, confirmation s'il reste un texte non enregistré. Aucune erreur console.
 import { createRequire } from 'node:module';
-import { demarrerBanc } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -26,19 +27,37 @@ const navigateur = await chromium.launch();
 // Boîte d'un élément (null s'il est caché).
 const boite = (page, sel) => page.evaluate((s) => {
   const e = document.querySelector(s);
-  if (!e || e.offsetParent === null) return null;
+  if (!e || e.hidden || getComputedStyle(e).display === 'none' || (e.offsetParent === null && getComputedStyle(e).position !== 'fixed')) return null;
   const r = e.getBoundingClientRect();
   return { g: Math.round(r.left), d: Math.round(r.right), h: Math.round(r.top + scrollY), b: Math.round(r.bottom + scrollY), l: Math.round(r.width) };
 }, sel);
+// Retour à la liste : « Articles » du menu sur ordinateur, bouton « ← Articles » de l'écran sinon.
+async function revenirListe(page, bouton) {
+  const menu = page.locator('#menu [data-menu="liste"]');
+  if (await menu.isVisible()) await menu.click(); else await page.click(bouton);
+}
+// Menu de gauche : visible, libellés, entrée marquée, collé au bord gauche.
+const menuEtat = (page) => page.evaluate(() => {
+  const m = document.getElementById('menu');
+  const visible = Boolean(m && m.offsetParent !== null || (m && getComputedStyle(m).position === 'fixed' && getComputedStyle(m).display !== 'none' && !m.hidden));
+  const actif = m?.querySelector('[aria-current="page"]');
+  return {
+    visible,
+    gauche: visible && Math.round(m.getBoundingClientRect().left) === 0,
+    libelles: [...(m?.querySelectorAll('[data-menu]') ?? [])].map((b) => b.textContent.trim()),
+    actif: actif?.dataset.menu ?? null,
+    libelleActif: actif?.textContent.trim() ?? null,
+  };
+});
 const cote = (a, b) => Boolean(a && b && a.d <= b.g + 1); // a entièrement à gauche de b
 const dessous = (a, b) => Boolean(a && b && a.h >= b.b - 1); // a sous b
 
 const ECRANS = [
-  ['#ouvrir-page-a-propos', '#ecran-page', '#page-retour'],
-  ['#ouvrir-bandeau', '#ecran-bandeau', '#bandeau-retour'],
-  ['#ouvrir-partage', '#ecran-partage', '#partage-retour'],
-  ['#ouvrir-armes', '#ecran-armes', '#armes-retour'],
-  ['#ouvrir-accueil', '#ecran-accueil', '#accueil-retour'],
+  ['page', '#ecran-page', '#page-retour'],
+  ['bandeau', '#ecran-bandeau', '#bandeau-retour'],
+  ['partage', '#ecran-partage', '#partage-retour'],
+  ['armes', '#ecran-armes', '#armes-retour'],
+  ['accueil', '#ecran-accueil', '#accueil-retour'],
 ];
 
 for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 1080]]) {
@@ -63,9 +82,13 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
   const art = await page.$$eval('.admin-article', (as) => as.slice(0, 2).map((a) => Math.round(a.getBoundingClientRect().top)));
   const principal = await boite(page, '.admin-principal');
   if (large) {
-    verifier(principal.l >= Math.min(l, 1920) - 2, `page sur toute la largeur (${principal.l} px)`);
-    verifier(cote(pages, await boite(page, '#liste-articles')) && art[0] === art[1], '« Pages du site » à gauche, articles en grille (deux sur la même ligne)');
+    const menu = await menuEtat(page);
+    verifier(menu.visible && JSON.stringify(menu.libelles) === JSON.stringify(['À propos', 'Bandeau d’alerte', 'Partage', 'Armes', 'Accueil', 'Articles']) && menu.actif === 'liste',
+      `menu à gauche : ${menu.libelles.join(', ')} ; « Articles » marqué`);
+    verifier(cote(await boite(page, '#menu'), principal) && principal.l >= Math.min(l, 1920) - 224 - 2, `contenu à droite du menu, sur toute la largeur restante (${principal.l} px)`);
+    verifier(pages === null && art[0] === art[1], '« Pages du site » remplacé par le menu ; articles en grille (deux sur la même ligne)');
   } else {
+    verifier((await menuEtat(page)).visible === false, 'menu de gauche caché (comme avant)');
     verifier(principal.l <= 736 + 1, `colonne d'avant (${principal.l} px)`);
     verifier(dessous(await boite(page, '#liste-articles'), pages) && art[1] > art[0], '« Pages du site » au-dessus, articles l’un sous l’autre');
   }
@@ -74,6 +97,10 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
   // Éditeur et aperçu en direct.
   await page.click('.admin-article');
   await page.waitForSelector('#ecran-editeur:not([hidden])');
+  if (large) {
+    const m = await menuEtat(page);
+    verifier(m.visible && m.actif === 'liste', 'éditeur : menu toujours là, « Articles » marqué');
+  }
   const direct = await boite(page, '#apercu-direct');
   if (large) {
     verifier(cote(await boite(page, '#panneau-fr'), direct), 'éditeur : aperçu en direct à droite du texte');
@@ -91,12 +118,16 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
     verifier(dessous(await boite(page, '#carte-publication'), await boite(page, '#carte-image')), 'éditeur : image puis publication, l’une sous l’autre');
   }
   verifier(!(await deborde()), 'éditeur : rien ne dépasse');
-  await page.click('#retour-liste');
+  await revenirListe(page, '#retour-liste');
   await page.waitForSelector('#ecran-liste:not([hidden])');
 
   for (const [bouton, ecran, retour] of ECRANS) {
-    await page.click(bouton);
+    await ouvrirDepuisListe(page, bouton);
     await page.waitForSelector(`${ecran}:not([hidden])`);
+    if (large) {
+      const m = await menuEtat(page);
+      verifier(m.visible && m.actif === bouton && m.gauche, `${ecran.slice(7)} : menu toujours à gauche, « ${m.libelleActif} » marqué`);
+    }
     await page.waitForTimeout(300);
     const nom = ecran.slice(7);
     let paires;
@@ -114,8 +145,36 @@ for (const [l, h] of [[375, 667], [1024, 768], [1100, 800], [1440, 900], [1920, 
       else verifier(dessous(bb, ba), `${nom} : ${quoi} l’un sous l’autre`);
     }
     verifier(!(await deborde()), `${nom} : rien ne dépasse`);
-    await page.click(retour);
+    await revenirListe(page, retour);
     await page.waitForSelector('#ecran-liste:not([hidden])');
+  }
+  if (large) {
+    // Navigation par le menu, d'un écran à l'autre sans repasser par la liste ; menu fixe pendant le défilement ; texte non enregistré.
+    await ouvrirDepuisListe(page, 'bandeau');
+    await page.waitForSelector('#ecran-bandeau:not([hidden])');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const fixe = await boite(page, '#menu [data-menu="armes"]');
+    await page.click('#menu [data-menu="armes"]');
+    await page.waitForSelector('#ecran-armes:not([hidden])');
+    verifier(fixe !== null && (await menuEtat(page)).actif === 'armes', 'menu : bandeau → armes directement, menu visible même en bas de page');
+    await page.click('#menu [data-menu="page"]');
+    await page.waitForSelector('#ecran-page:not([hidden])');
+    await page.fill('#jeu_titre_fr', 'Titre pas encore enregistré');
+    page.removeAllListeners('dialog');
+    page.once('dialog', (d) => d.dismiss());
+    await page.click('#menu [data-menu="partage"]');
+    await page.waitForTimeout(300);
+    const reste = !(await page.isHidden('#ecran-page')) && await page.inputValue('#jeu_titre_fr') === 'Titre pas encore enregistré';
+    page.once('dialog', (d) => d.accept());
+    await page.click('#menu [data-menu="partage"]');
+    await page.waitForSelector('#ecran-partage:not([hidden])');
+    verifier(reste && (await menuEtat(page)).actif === 'partage', 'menu : texte non enregistré → confirmation ; « Annuler » garde l’écran et le texte, « OK » change d’écran');
+    page.on('dialog', (d) => d.accept());
+    await page.click('#menu [data-menu="liste"]');
+    await page.waitForSelector('#ecran-liste:not([hidden])');
+    await page.click('#deconnexion');
+    await page.waitForSelector('#ecran-connexion:not([hidden])');
+    verifier((await menuEtat(page)).visible === false, 'déconnecté : plus de menu');
   }
   verifier(erreurs.length === 0, `aucune erreur console${erreurs.length ? ` (${erreurs.join(' | ')})` : ''}`);
   await contexte.close();

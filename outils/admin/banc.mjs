@@ -161,3 +161,12 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false } =
     brancher, api, connecter, fermer,
   };
 }
+
+// Ouvre un écran de l'admin depuis n'importe où : par le menu de gauche quand il est affiché (ordinateur, 1100 px et plus), sinon par son
+// bouton de « Pages du site » (liste des articles, téléphone et tablette). cle : page, bandeau, partage, armes, accueil.
+const BOUTONS_PAGES = { page: '#ouvrir-page-a-propos', bandeau: '#ouvrir-bandeau', partage: '#ouvrir-partage', armes: '#ouvrir-armes', accueil: '#ouvrir-accueil' };
+export async function ouvrirDepuisListe(page, cle) {
+  const menu = page.locator(`#menu [data-menu="${cle}"]`);
+  if (await menu.isVisible()) await menu.click();
+  else await page.click(BOUTONS_PAGES[cle]);
+}

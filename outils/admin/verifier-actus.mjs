@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { demarrerBanc } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
@@ -624,7 +624,7 @@ console.log('\n# Page « À propos »');
   await page.fill('#mot-de-passe', banc.motDePasse);
   await page.click('#bouton-connexion');
   await page.waitForSelector('#ecran-liste:not([hidden])');
-  await page.click('#ouvrir-page-a-propos');
+  await ouvrirDepuisListe(page, 'page');
   await page.waitForSelector('#ecran-page:not([hidden])');
   verifier(await page.inputValue('#page_titre_fr') === 'Un jeu de No Way Studio' && /^No Way Studio crée/.test(await page.inputValue('#page_contenu_fr'))
     && await page.inputValue('#page_titre_en') === 'A No Way Studio game' && /Texte d’origine/.test(await page.textContent('#page-statut')),
@@ -740,7 +740,7 @@ console.log('\n# Page « À propos »');
     await v.page.fill('#identifiant', banc.identifiant);
     await v.page.fill('#mot-de-passe', banc.motDePasse);
     await v.page.click('#bouton-connexion');
-    await v.page.click('#ouvrir-page-a-propos');
+    await ouvrirDepuisListe(v.page, 'page');
     await v.page.waitForSelector('#ecran-page:not([hidden])');
     verifier(await v.page.inputValue('#page_titre_fr') === 'Un jeu de No Way Studio' && await v.page.inputValue('#page_titre_en') === 'A No Way Studio game',
       'admin : un ancien titre « À propos » est présenté comme la signature par défaut');
