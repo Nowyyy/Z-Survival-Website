@@ -75,7 +75,8 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   version du jeu (`Nowyyy/Z-Survival`, mécanisme « Publication ») liée à une publication programmée du site ; demandes dans Turso (migration 004) ;
   lot publication-jeu-2 : la sortie suit l'heure de l'accueil reprogrammé (avant l'envoi, ≥ 40 min ; sinon alerte seulement), le site est retenu
   (programmation de l'accueil retirée) si la sortie échoue ≥ 5 min avant l'heure, « Récupérer la version prête » lit la ligne `PRÊT À PLANIFIER version=… sha=…`
-  du propriétaire ou d'un collaborateur sur la PR `dev` → `main` du jeu (rien sans elle) ;
+  du propriétaire ou d'un collaborateur sur la PR de l'instantané `publication/v0.N` → `main` du jeu (lot publication-jeu-3 ; repli `dev` → `main`),
+  hash = tête de la PR, « Tests » réussi exigé, « Pages » s'il existe (rien sans elle) ;
   envoi `repository_dispatch` à H − 30 min **une seule fois** (verrou SQL) par la seule tâche **Cloud Scheduler** `publication-jeu` (chaque minute,
   jeton OIDC du compte `planificateur-site` vérifié par `serveur/src/oidc.js`, jamais d'adresse ouverte) ; jeton `GITHUB_JETON_JEU` (secret facultatif,
   `installer-gcp.sh --publication-jeu`) ; **pendant un lot, aucun appel au dépôt du jeu autre qu'un essai à blanc** ; tests sur le double
