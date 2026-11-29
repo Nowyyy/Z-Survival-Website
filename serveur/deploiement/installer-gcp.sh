@@ -356,16 +356,36 @@ main() {
       fait "Ancienne tâche Cloud Scheduler « ${TACHE} » (un appel par minute) supprimée"
     fi
 
-    info "Essai d'un réveil (une fois, tout de suite)…"
+    # Essai : un réveil tout de suite, puis lecture de la RÉPONSE DU SERVEUR dans ses journaux (lot publication-jeu-5 : l'état de la tâche dans la
+    # file n'est pas fiable pour cela — une tâche disparaît aussi bien après un succès qu'après ses 3 essais manqués, et son code se lit trop tôt).
+    # L'ancienne tâche Cloud Scheduler est déjà supprimée : tout appel de la route après « debut » vient de ce réveil d'essai.
+    info "Essai d'un réveil (une fois, tout de suite ; jusqu'à 2 minutes pour lire la réponse du serveur)…"
     sleep 20 # la nouvelle révision du serveur démarre
+    local debut statuts raison filtre
+    debut="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     nom="$(gcloud tasks create-http-task --queue="$FILE_REVEILS_NOM" --location="$region_file" --url="${adresse}/api/tache/publication-jeu" \
       --method=POST --oidc-service-account-email="$email_tache" --oidc-token-audience="$adresse" --format='value(name)' --quiet 2>/dev/null || true)"
-    sleep 25
-    if [[ -n "$nom" ]] && ! existe gcloud tasks describe "$nom" --queue="$FILE_REVEILS_NOM" --location="$region_file"; then
-      fait "Le réveil d'essai a joint le serveur (appel accepté)"
+    if [[ -z "$nom" ]]; then
+      info "Le réveil d'essai n'a pas pu être créé (droits sur la file ?) : relancez la même ligne dans quelques minutes ; sinon, me prévenir."
+      return 0
+    fi
+    filtre="resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.chemin=\"/api/tache/publication-jeu\" AND timestamp>=\"${debut}\""
+    statuts=""
+    for _ in $(seq 1 12); do
+      sleep 10
+      statuts="$(lire gcloud logging read "$filtre" --freshness=1h --limit=5 --format='value(jsonPayload.statut)' | tr '\n' ' ')"
+      if [[ "$statuts" == *200* ]]; then break; fi
+    done
+    if [[ "$statuts" == *200* ]]; then
+      fait "Le réveil d'essai a joint le serveur (réponse 200) : les réveils fonctionnent"
+    elif [[ "$statuts" == *401* ]]; then
+      raison="$(lire gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"Tâche publication-jeu : appel refusé\" AND timestamp>=\"${debut}\"" \
+        --freshness=1h --limit=1 --format='value(jsonPayload.raison)')"
+      info "Le serveur a refusé le jeton du réveil d'essai (401${raison:+ : ${raison}}) : me prévenir avec ce message."
+    elif [[ -n "${statuts// /}" ]]; then
+      info "Le serveur a répondu au réveil d'essai par une erreur (${statuts% }) : relancez la même ligne dans quelques minutes ; sinon, me prévenir."
     else
-      code="$(lire gcloud tasks describe "$nom" --queue="$FILE_REVEILS_NOM" --location="$region_file" --format='value(lastAttempt.responseStatus.code)')"
-      info "Le réveil d'essai n'a pas abouti${code:+ (code ${code})} : relancez la même ligne dans quelques minutes ; sinon, me prévenir."
+      info "Aucune réponse du serveur au réveil d'essai dans les journaux après 2 minutes : relancez la même ligne dans quelques minutes ; sinon, me prévenir."
     fi
   }
 
