@@ -8,3 +8,37 @@ export const TEMPS_TIR_P2 = 2.6; // secondes : coup de feu du personnage 2 sur l
 export const TEMPS_TIRS = [TEMPS_TIR_P2, TEMPS_TIR];
 export const IMAGES_PAR_SECONDE = 30; // cadence de la vidéo (240 images par tour)
 export const TEMPS_AFFICHE = 1.9; // secondes : instant de l'image fixe (affiche ; bras du zombie tendu, bouche ouverte), loin des éclairs des tirs
+// Les constantes ci-dessus sont celles de la v1 (scene/, vidéos de img/accueil/), gardées telles quelles pour la scène v1.
+
+// Versions de l'accueil (lot 5b) : TABLE UNIQUE de tout ce qui diffère entre la v1 et la v2 (fichiers des vidéos et des affiches, instants
+// des tirs, durée de la boucle, instant de l'affiche). Le site (js/accueil-version.js, js/accueil-video.js, js/accueil-tir.js) suit
+// l'entrée de la version affichée : flash du cadre et coup de feu aux instants de CETTE version. La scène v2 (scene-v2/js/boucle.js,
+// scene-v2/js/tir.js) et la fabrication de ses vidéos (outils/video/fabriquer.mjs --scene=v2) lisent l'entrée v2.
+// Une nouvelle version : une entrée de plus ici (et sa valeur dans la liste VERSIONS du serveur, serveur/src/accueil.js).
+export const VERSIONS_ACCUEIL = Object.freeze({
+  v1: Object.freeze({
+    scene: 'scene', // atelier de la scène (lot 1) ; vidéo publique depuis le lot 2b
+    duree: DUREE_BOUCLE,
+    tirs: TEMPS_TIRS,
+    affiche: TEMPS_AFFICHE,
+    videos: Object.freeze({
+      portrait: Object.freeze({ mp4: 'img/accueil/accueil-9x16.mp4', affiche: 'img/accueil/accueil-9x16.webp' }),
+      paysage: Object.freeze({ mp4: 'img/accueil/accueil-16x9.mp4', affiche: 'img/accueil/accueil-16x9.webp' }),
+    }),
+  }),
+  v2: Object.freeze({
+    scene: 'scene-v2', // lot 5a : Kar98k, Colt, tenues et décor d'époque (Docs/ref/scene-accueil-v2.md)
+    duree: 8, // secondes
+    tirs: Object.freeze([2.6, 5.2]), // personnage 2 au Colt, puis personnage 1 au Kar98k (scene-v2/js/tir.js : TIR_P2, TIR)
+    affiche: 1.9, // secondes : bras du zombie tendu, loin des deux éclairs
+    videos: Object.freeze({
+      portrait: Object.freeze({ mp4: 'img/accueil-v2/accueil-9x16.mp4', affiche: 'img/accueil-v2/accueil-9x16.webp' }),
+      paysage: Object.freeze({ mp4: 'img/accueil-v2/accueil-16x9.mp4', affiche: 'img/accueil-v2/accueil-16x9.webp' }),
+    }),
+  }),
+});
+export const VERSION_PAR_DEFAUT = 'v1'; // version affichée tant que rien d'autre n'est réglé (ou si le réglage est illisible)
+// Aperçu de l'admin (lot 5b) : indicateur posé dans le navigateur (localStorage) par admin/admin.js après connexion, lu par
+// js/accueil-version.js : { version, jusqua (instant de fin, ms) }, valable 2 heures au plus, pour CET appareil seulement.
+export const CLE_APERCU = 'z-survival-site.apercu-accueil';
+export const DUREE_APERCU_MAX_MS = 2 * 3600 * 1000;

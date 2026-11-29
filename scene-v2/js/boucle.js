@@ -1,8 +1,8 @@
 // Temps de la boucle : toute la scène est une fonction du temps t (secondes), périodique de période DUREE.
 // Chaque mouvement utilise une fréquence entière de tours par boucle (n / DUREE) : la dernière image rejoint la première.
-import { DUREE_BOUCLE } from '../../js/accueil-boucle.js';
+import { VERSIONS_ACCUEIL } from '../../js/accueil-boucle.js';
 
-export const DUREE = DUREE_BOUCLE; // secondes (8 : lot 1) ; valeur partagée avec la vidéo et le site (js/accueil-boucle.js, lot 2b)
+export const DUREE = VERSIONS_ACCUEIL.v2.duree; // secondes (8) ; valeur partagée avec la vidéo v2 et le site (table des versions, js/accueil-boucle.js, lot 5b)
 const TAU = Math.PI * 2;
 
 // Onde sinusoïdale qui fait n tours par boucle (n entier), décalée de `phase` (en tours).

@@ -22,17 +22,21 @@ node outils/video/fabriquer.mjs
   pour essayer d'autres réglages d'encodage) ; `--nettoyer` (efface les images rendues, environ 1 Go, dans `outils/video/rendu/`,
   dossier non suivi par git).
 
-## Scène v2 (lot 5a, en coulisses)
+## Scène v2 (lot 5a ; vidéos publiées au lot 5b)
 
 Par défaut, le script fabrique la vidéo de la **v1** (`scene/`), celle de l'accueil public, exactement comme avant. L'option `--scene=v2`
-rend la scène v2 (`scene-v2/`, nouvelles armes du jeu, `Docs/ref/scene-accueil-v2.md`) avec les mêmes réglages, mais écrit ses fichiers
-dans **`outils/video/sortie-v2/`** (non suivi par git) : `img/accueil/` n'est jamais touché par la v2. La mise en place sur le site se fera
-dans un lot ultérieur, sur demande (copier les quatre fichiers de `sortie-v2/` dans `img/accueil/`, puis relancer
-`outils/video/verifier-accueil.mjs`).
+rend la scène v2 (`scene-v2/`, `Docs/ref/scene-accueil-v2.md`) avec les mêmes réglages et écrit ses fichiers dans **`img/accueil-v2/`**
+(lot 5b), avec `fabrication.json` (empreintes, commit de la copie du jeu). `img/accueil/` n'est jamais touché par la v2, ni le réglage de la
+version affichée (`contenus/accueil.json`, menu « Accueil » de l'admin) : refabriquer les vidéos v2 ne change donc pas ce que voient les
+visiteurs, sauf si la v2 est déjà activée (ils voient alors la nouvelle vidéo à la publication).
 
 ```bash
 node outils/video/fabriquer.mjs --scene=v2
 ```
+
+Temps de la boucle (durée, tirs, affiche) : entrée de la version dans la table `VERSIONS_ACCUEIL` de `js/accueil-boucle.js`.
+Lot 5b : les vidéos v2 refaites le 29/11/2026 ont **exactement les mêmes empreintes** que celles fabriquées le 20/11/2026 (branche
+`video-v2-en-attente`) : la fabrication est reproductible dans ce conteneur.
 
 Contrôle sans rien fabriquer : `--images=0,57,156` rend seulement ces images (dans `outils/video/rendu/`, ou `rendu/v2/` pour la v2), sans
 encoder ni toucher aux fichiers de sortie ; deux exécutions doivent donner des PNG identiques au bit près.

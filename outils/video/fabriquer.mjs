@@ -4,8 +4,9 @@
 // les mêmes images, donc les mêmes vidéos (empreintes SHA-256 notées dans img/accueil/fabrication.json).
 //
 // Usage : node outils/video/fabriquer.mjs [--scene=v1|v2] [--formats=ordinateur,telephone] [--sans-rendu] [--nettoyer] [--images=0,57,156]
-//   --scene      : v1 (par défaut : scene/, la scène de la vidéo publique, sortie dans img/accueil/) ou v2 (lot 5a : scene-v2/, en coulisses ;
-//                  sortie dans outils/video/sortie-v2/, non suivi par git : img/accueil/ n'est JAMAIS touché par la v2) ;
+//   --scene      : v1 (par défaut : scene/, la scène de la vidéo publique, sortie dans img/accueil/) ou v2 (lot 5a : scene-v2/ ; sortie dans
+//                  img/accueil-v2/ depuis le lot 5b, vidéos publiées mais affichées seulement si l'admin active la v2 : img/accueil/ n'est
+//                  JAMAIS touché par la v2, ni contenus/accueil.json, le réglage de la version affichée) ;
 //   --sans-rendu : réutilise les images déjà rendues (outils/video/rendu/, non suivi par git) pour refaire seulement l'encodage ;
 //   --nettoyer   : efface les images rendues à la fin (environ 1 Go) ;
 //   --images     : rend seulement ces images (numéros), sans encoder (contrôle : la v1 se fabrique toujours à l'identique).
@@ -17,22 +18,25 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { servirCopiePubliee } from '../copie-publiee.mjs';
-import { DUREE_BOUCLE, IMAGES_PAR_SECONDE, TEMPS_AFFICHE, TEMPS_TIR, TEMPS_TIRS } from '../../js/accueil-boucle.js';
+import { IMAGES_PAR_SECONDE, VERSIONS_ACCUEIL } from '../../js/accueil-boucle.js';
 
 const require = createRequire(import.meta.url);
 const ICI = dirname(fileURLToPath(import.meta.url));
 const RACINE = join(ICI, '..', '..');
 const args = new Map(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true]; }));
-// Scènes possibles. v1 : celle de la vidéo publique (inchangée). v2 : la scène en coulisses du lot 5a ; sa vidéo n'est mise en place dans
-// img/accueil/ que par un lot ultérieur, sur demande du propriétaire (copie à la main des fichiers de outils/video/sortie-v2/).
+// Scènes possibles. v1 : celle de la vidéo publique (inchangée). v2 : la scène du lot 5a ; ses vidéos vont dans img/accueil-v2/ (lot 5b),
+// que le site n'affiche que si la v2 est activée depuis l'admin (contenus/accueil.json, que ce script ne touche jamais).
+// Temps de la boucle (durée, tirs, affiche) : l'entrée de la version dans la table VERSIONS_ACCUEIL (js/accueil-boucle.js).
 export const SCENES = {
   v1: { dossier: 'scene', sortie: join(RACINE, 'img', 'accueil'), rendu: join(ICI, 'rendu') },
-  v2: { dossier: 'scene-v2', sortie: join(ICI, 'sortie-v2'), rendu: join(ICI, 'rendu', 'v2') },
+  v2: { dossier: 'scene-v2', sortie: join(RACINE, 'img', 'accueil-v2'), rendu: join(ICI, 'rendu', 'v2'), jeu: join(RACINE, 'scene-v2', 'jeu', 'ORIGINE.json') },
 };
 const SCENE = String(args.get('scene') ?? 'v1');
 if (!SCENES[SCENE]) throw new Error(`--scene=${SCENE} : v1 ou v2`);
 const SORTIE = SCENES[SCENE].sortie;
 const RENDU = SCENES[SCENE].rendu;
+const { duree: DUREE_BOUCLE, tirs: TEMPS_TIRS, affiche: TEMPS_AFFICHE } = VERSIONS_ACCUEIL[SCENE];
+const TEMPS_TIR = TEMPS_TIRS[TEMPS_TIRS.length - 1]; // personnage 1 (dernier tir du tour)
 
 // Les deux versions de la boucle (cadrages validés au lot 1 : B paysage pour l'ordinateur, B portrait pour le téléphone).
 export const FORMATS = {
@@ -113,6 +117,11 @@ function encoder(format) {
 }
 
 const empreinte = (fichier) => createHash('sha256').update(readFileSync(fichier)).digest('hex');
+// Copie du jeu rendue par la scène (v2 : scene-v2/jeu/ORIGINE.json) : dépôt, branche, commit, date, empreinte du relevé.
+function copieJeu(origine) {
+  const o = JSON.parse(readFileSync(origine, 'utf8'));
+  return { depot: o.depot, branche: o.branche, commit: o.commit, date: o.date, titre: o.titre, origine: relative(RACINE, origine), sha256Origine: empreinte(origine) };
+}
 
 if (TEMPS_TIRS.some((t) => Math.abs(TEMPS_AFFICHE - t) < 0.6)) throw new Error('TEMPS_AFFICHE trop près d\'un tir');
 if (!args.get('sans-rendu')) {
@@ -129,7 +138,10 @@ const manifeste = join(SORTIE, 'fabrication.json');
 const ancien = existsSync(manifeste) ? JSON.parse(readFileSync(manifeste, 'utf8')) : { fichiers: {} };
 const fiche = {
   _note: 'Écrit par outils/video/fabriquer.mjs (lot 2b). Une nouvelle exécution doit redonner les mêmes empreintes.',
-  ...(SCENE === 'v1' ? {} : { scene: `${SCENE} (${SCENES[SCENE].dossier}/, lot 5a) : pas encore en place sur le site` }),
+  ...(SCENE === 'v1' ? {} : {
+    scene: `${SCENE} (${SCENES[SCENE].dossier}/, lot 5a) : publiée, affichée seulement si l'admin active la v2 (contenus/accueil.json, lot 5b)`,
+    copieJeu: copieJeu(SCENES[SCENE].jeu),
+  }),
   boucle: { duree: DUREE_BOUCLE, imagesParSeconde: IMAGES_PAR_SECONDE, images: IMAGES, tempsTir: TEMPS_TIR, tempsTirs: TEMPS_TIRS, tempsAffiche: TEMPS_AFFICHE },
   encodage: { codec: 'H.264 High 4.0, yuv420p, deux passes', debit: DEBIT, debitMax: DEBIT_MAX, imageCle: `${2} s`, son: 'aucun', faststart: true, afficheWebp: QUALITE_AFFICHE },
   formats: FORMATS,

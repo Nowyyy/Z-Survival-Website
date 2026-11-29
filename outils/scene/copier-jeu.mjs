@@ -10,7 +10,7 @@
 // Les fichiers sont recopiés TELS QUELS, à la même place que dans le jeu. Les modules JavaScript sont suivis par leurs imports relatifs
 // (fermeture complète) ; les données sont listées à la main plus bas. La copie de la v1 (scene/jeu/) n'est jamais touchée.
 // ORIGINE.json : commit de dev, date, liste des fichiers avec leur empreinte SHA-256. À chaque relance, l'outil compare avec l'ORIGINE.json
-// précédent et affiche les fichiers ajoutés, modifiés et disparus (à recopier dans l'historique de scene-v2/planche.html).
+// précédent et affiche les fichiers ajoutés, modifiés et disparus (à recopier dans l'historique de Docs/ref/scene-accueil-v2.md).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -185,7 +185,7 @@ function main() {
     };
     fs.writeFileSync(path.join(DEST, 'ORIGINE.json'), `${JSON.stringify(origine, null, 1)}\n`);
     console.log(`\n${liste.length} fichiers copiés dans scene-v2/jeu/ ; origine et empreintes : scene-v2/jeu/ORIGINE.json.`);
-    console.log('Pense à ajouter une ligne à l’historique de scene-v2/planche.html (date, commit, ce qui a changé).');
+    console.log('Pense à ajouter une ligne à l’historique de Docs/ref/scene-accueil-v2.md (date, commit, ce qui a changé).');
     return 0;
   } catch (e) {
     console.error(`Erreur : ${e.message}`);

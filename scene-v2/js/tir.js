@@ -1,14 +1,17 @@
 // Coups de feu de la scène v2 (lot 5a ; retours du lot 1 pour la v1) : personnage 1 au Kar98k à TIR (5,2 s), personnage 2 au Colt à TIR_P2.
-// Mêmes instants que la v1 (js/accueil-boucle.js) : le site (flash du cadre, coup de feu) n'a rien à changer. Kar98k : la douille sort quand
+// Instants lus dans l'entrée v2 de la table des versions (VERSIONS_ACCUEIL, js/accueil-boucle.js, lot 5b), que suit le site (flash du
+// cadre, coup de feu) quand il affiche la v2 ; aujourd'hui les mêmes que la v1. Kar98k : la douille sort quand
 // la culasse est tirée en arrière (manœuvre du verrou après le tir, clés du jeu), pas au coup de feu ; Colt : au coup de feu.
 // (v1) Coup de feu du personnage 1 dans la boucle (retours du lot 1) : un tir par boucle, à TIR secondes. Recul de l'arme (js/poses.js lit
 // recul(t)), éclair au canon (couleur du jeu --game-muzzle), éclat de lumière, douille éjectée à droite, petite fumée qui monte.
 // Tout est fonction du temps de la boucle (js/boucle.js) : l'effet est terminé bien avant la fin de la boucle.
 import * as THREE from 'three';
 import { DUREE } from './boucle.js';
-import { TEMPS_TIR, TEMPS_TIR_P2 } from '../../js/accueil-boucle.js';
+import { VERSIONS_ACCUEIL } from '../../js/accueil-boucle.js';
 
-export const TIR = TEMPS_TIR; // instant du coup de feu (5,2 s de la boucle) ; valeur partagée avec la vidéo et le site (js/accueil-boucle.js, lot 2b)
+const [TEMPS_TIR_P2, TEMPS_TIR] = VERSIONS_ACCUEIL.v2.tirs; // personnage 2 (Colt), puis personnage 1 (Kar98k)
+
+export const TIR = TEMPS_TIR; // instant du coup de feu (5,2 s de la boucle) ; valeur partagée avec la vidéo v2 et le site (js/accueil-boucle.js)
 const RECUL = 0.42; // durée du recul (secondes)
 const ECLAIR = 0.075; // durée de l'éclair : 2 images à 25 ou 30 images/s
 
