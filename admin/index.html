@@ -30,16 +30,17 @@
 
   <p class="admin-message" id="message" role="status" aria-live="polite" hidden></p>
 
-  <!-- Menu de l'ordinateur (1100 px et plus ; demande du propriétaire) : les catégories, toujours à gauche, quel que soit l'écran.
-       Caché avant la connexion, et sur téléphone et tablette (« Pages du site » et « ← Articles » comme avant). -->
+  <!-- Menu des catégories (demande du propriétaire), toujours présent après la connexion, quel que soit l'écran : sur ordinateur (1100 px
+       et plus), colonne fixe à gauche ; sur téléphone et tablette, rangée collée sous la barre « Administration » (elle défile de côté si
+       elle déborde). Seule navigation de l'admin : il remplace « Pages du site » et les boutons « ← Articles ». -->
   <nav class="admin-menu" id="menu" aria-label="Menu de l’administration" hidden>
     <ul class="admin-menu-liste">
-      <li><button class="admin-menu-lien" type="button" data-menu="page">À propos</button></li>
-      <li><button class="admin-menu-lien" type="button" data-menu="bandeau">Bandeau d’alerte</button></li>
-      <li><button class="admin-menu-lien" type="button" data-menu="partage">Partage</button></li>
-      <li><button class="admin-menu-lien" type="button" data-menu="armes">Armes</button></li>
-      <li><button class="admin-menu-lien" type="button" data-menu="accueil">Accueil</button></li>
       <li><button class="admin-menu-lien" type="button" data-menu="liste">Articles</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="accueil">Accueil</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="bandeau">Bandeau</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="armes">Armes</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="page">À propos</button></li>
+      <li><button class="admin-menu-lien" type="button" data-menu="partage">Partage</button></li>
     </ul>
   </nav>
 
@@ -64,16 +65,6 @@
 
     <!-- Écran 2 : liste des articles -->
     <section class="admin-ecran" id="ecran-liste" aria-labelledby="titre-liste" hidden>
-      <!-- Pages du site en haut : la liste des articles, qui peut être longue, vient dessous (demande du propriétaire). -->
-      <div class="admin-carte admin-groupe admin-pages">
-        <h2 class="admin-sous-titre">Pages du site</h2>
-        <button class="admin-bouton" id="ouvrir-page-a-propos" type="button">Modifier la page « À propos »</button>
-        <button class="admin-bouton" id="ouvrir-bandeau" type="button">Modifier le bandeau d’alerte</button>
-        <button class="admin-bouton" id="ouvrir-partage" type="button">Modifier l’aperçu de partage (Discord, WhatsApp…)</button>
-        <button class="admin-bouton" id="ouvrir-armes" type="button">Modifier les armes (affichage, descriptions, statistiques)</button>
-        <button class="admin-bouton" id="ouvrir-accueil" type="button">Accueil (versions : aperçu, mise en ligne, programmation)</button>
-      </div>
-
       <div class="admin-barre">
         <h1 class="admin-titre" id="titre-liste">Articles</h1>
         <button class="bouton bouton-principal" id="nouvel-article" type="button">Nouvel article</button>
@@ -87,7 +78,6 @@
          en français et en anglais. -->
     <section class="admin-ecran" id="ecran-page" aria-labelledby="titre-page" hidden>
       <div class="admin-barre admin-barre-retour">
-        <button class="admin-bouton admin-bouton-discret" id="page-retour" type="button">← Articles</button>
         <span class="admin-statut" id="page-statut" data-statut="nouveau">Texte d’origine</span>
       </div>
       <h1 class="admin-titre" id="titre-page">Page « À propos »</h1>
@@ -188,7 +178,6 @@
     <!-- Écran 5 : bandeau d'alerte de l'accueil (lot 3d) : messages de contenus/bandeau.json, réécrits dans le dépôt par le serveur. -->
     <section class="admin-ecran" id="ecran-bandeau" aria-labelledby="titre-bandeau" hidden>
       <div class="admin-barre admin-barre-retour">
-        <button class="admin-bouton admin-bouton-discret" id="bandeau-retour" type="button">← Articles</button>
         <span class="admin-statut" id="bandeau-statut" data-statut="publie"></span>
       </div>
       <h1 class="admin-titre" id="titre-bandeau">Bandeau d’alerte</h1>
@@ -220,7 +209,6 @@
          contenus/armes.json, réécrit dans le dépôt par le serveur (GET/PUT /api/admin/armes). -->
     <section class="admin-ecran" id="ecran-armes" aria-labelledby="titre-armes" hidden>
       <div class="admin-barre admin-barre-retour">
-        <button class="admin-bouton admin-bouton-discret" id="armes-retour" type="button">← Articles</button>
         <span class="admin-statut" id="armes-statut" data-statut="publie"></span>
       </div>
       <h1 class="admin-titre" id="titre-armes">Armes</h1>
@@ -255,7 +243,6 @@
          contenus/accueil.json, réécrit dans le dépôt par le serveur (GET/PUT /api/admin/accueil). Aperçu sur cet appareil : localStorage. -->
     <section class="admin-ecran" id="ecran-accueil" aria-labelledby="titre-accueil" hidden>
       <div class="admin-barre admin-barre-retour">
-        <button class="admin-bouton admin-bouton-discret" id="accueil-retour" type="button">← Articles</button>
         <span class="admin-statut" id="accueil-statut" data-statut="publie"></span>
       </div>
       <h1 class="admin-titre" id="titre-accueil">Accueil</h1>
@@ -315,7 +302,6 @@
     <!-- Écran 6 : aperçu de partage (lot 3f) : titre et description des balises Open Graph / Twitter d'index.html, réécrits par le serveur. -->
     <section class="admin-ecran" id="ecran-partage" aria-labelledby="titre-partage" hidden>
       <div class="admin-barre admin-barre-retour">
-        <button class="admin-bouton admin-bouton-discret" id="partage-retour" type="button">← Articles</button>
         <span class="admin-statut" id="partage-statut" data-statut="publie">En ligne</span>
       </div>
       <h1 class="admin-titre" id="titre-partage">Aperçu de partage</h1>
@@ -352,7 +338,6 @@
     <!-- Écran 3 : éditeur -->
     <section class="admin-ecran" id="ecran-editeur" aria-labelledby="titre-editeur" hidden>
       <div class="admin-barre admin-barre-retour">
-        <button class="admin-bouton admin-bouton-discret" id="retour-liste" type="button">← Articles</button>
         <span class="admin-statut" id="statut-article" data-statut="nouveau">Nouveau</span>
       </div>
       <h1 class="admin-titre" id="titre-editeur">Nouvel article</h1>

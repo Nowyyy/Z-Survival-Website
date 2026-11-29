@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe, revenirListe } from './banc.mjs';
 import { CLE_APERCU, DUREE_APERCU_MAX_MS, VERSIONS_ACCUEIL } from '../../js/accueil-boucle.js';
 
 const require = createRequire(import.meta.url);
@@ -73,9 +73,9 @@ async function versionDuSite(decalage = 0) {
 console.log('\n# Ouverture et lecture');
 const { page, contexte, erreurs, dialogues } = await nouvellePage();
 await connecter(page);
-const ordre = await page.$$eval('.admin-pages button', (bs) => bs.map((b) => b.id));
-verifier(JSON.stringify(ordre) === JSON.stringify(['ouvrir-page-a-propos', 'ouvrir-bandeau', 'ouvrir-partage', 'ouvrir-armes', 'ouvrir-accueil']),
-  `« Pages du site » : boutons existants inchangés, « Accueil » après eux (${ordre.join(', ')})`);
+const ordre = await page.$$eval('#menu [data-menu]', (bs) => bs.map((b) => b.dataset.menu));
+verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'bandeau', 'armes', 'page', 'partage']),
+  `menu : Articles, Accueil, Bandeau, Armes, À propos, Partage (${ordre.join(", ")})`);
 await ouvrirAccueil(page);
 const fiche = (v) => `.admin-accueil-fiche[data-version="${v}"]`;
 const etatFiches = async () => page.$$eval('.admin-accueil-fiche', (fs) => fs.map((f) => ({
@@ -228,7 +228,7 @@ console.log('\n# Nouvelle version ajoutée à la table du site (v3, essai)');
 
 console.log('\n# Conflit');
 {
-  await page.click('#accueil-retour');
+  await revenirListe(page);
   await ouvrirAccueil(page);
   writeFileSync(fichier, initial.replace('"versionActive": "v1"', '"versionActive": "v1" ')); // modifié ailleurs (autre empreinte)
   const avant = readFileSync(fichier, 'utf8');

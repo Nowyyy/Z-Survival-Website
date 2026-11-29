@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { demarrerBanc, ouvrirDepuisListe } from './banc.mjs';
+import { demarrerBanc, ouvrirDepuisListe, revenirListe } from './banc.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -52,8 +52,8 @@ const apercu = (page) => page.$$eval('#bandeau-apercu-liste li', (lis) => lis.ma
 console.log('\n# Ouverture');
 const { page, contexte, erreurs } = await nouvellePage();
 await connecter(page);
-const ordre = await page.$$eval('.admin-pages button', (bs) => bs.map((b) => b.id));
-verifier(ordre.slice(0, 3).join() === 'ouvrir-page-a-propos,ouvrir-bandeau,ouvrir-partage', `« Pages du site » : « À propos », « Bandeau d’alerte », puis « Aperçu de partage » (lot 3f) (${ordre.join(', ')})`);
+const ordre = await page.$$eval('#menu [data-menu]', (bs) => bs.map((b) => b.dataset.menu));
+verifier(JSON.stringify(ordre) === JSON.stringify(['liste', 'accueil', 'bandeau', 'armes', 'page', 'partage']), `menu : Articles, Accueil, Bandeau, Armes, À propos, Partage (${ordre.join(', ')})`);
 await ouvrirDepuisListe(page, 'bandeau');
 await page.waitForSelector('#ecran-bandeau:not([hidden])');
 let liste = await textesListe(page);
@@ -136,7 +136,7 @@ verifier(/modifié ailleurs/.test(await page.textContent('#erreur-bandeau')) && 
 await page.click('#bandeau-annuler');
 liste = await textesListe(page);
 verifier(liste[0].fr === 'Horde signalée près du supermarché' && await page.textContent('#bandeau-statut') !== 'Non enregistré', '« Annuler les changements » revient à la dernière version enregistrée');
-await page.click('#bandeau-retour');
+await revenirListe(page);
 await ouvrirDepuisListe(page, 'bandeau');
 await page.waitForSelector('#ecran-bandeau:not([hidden])');
 verifier((await textesListe(page))[0].fr === 'Modifié sur GitHub', 'rouvrir le bandeau relit la version de GitHub');

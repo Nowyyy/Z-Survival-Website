@@ -174,19 +174,25 @@ function montrerEcran(nom) {
   window.scrollTo(0, 0);
 }
 
-// ---------- Menu de gauche (ordinateur, 1100 px et plus ; css/admin.css le cache en dessous) ----------
+// ---------- Menu des catégories (seule navigation : colonne à gauche sur ordinateur, rangée en haut sur téléphone ; admin/admin.css) ----------
 // Une entrée par catégorie, l'écran affiché est marqué (aria-current). L'éditeur d'article relève de « Articles ».
 const ENTREE_MENU = { liste: 'liste', editeur: 'liste', page: 'page', bandeau: 'bandeau', partage: 'partage', armes: 'armes', accueil: 'accueil' };
 function majMenu(nom) {
   $('menu').hidden = nom === 'connexion';
   document.body.classList.toggle('avec-menu', nom !== 'connexion');
   document.querySelectorAll('[data-menu]').forEach((b) => {
-    if (b.dataset.menu === ENTREE_MENU[nom]) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
+    if (b.dataset.menu === ENTREE_MENU[nom]) {
+      b.setAttribute('aria-current', 'page');
+      // Téléphone : la rangée défile de côté ; l'entrée de l'écran affiché y est ramenée en vue (sans faire défiler la page).
+      const rangee = b.closest('.admin-menu-liste');
+      if (rangee && rangee.scrollWidth > rangee.clientWidth) {
+        rangee.scrollLeft = Math.max(0, b.offsetLeft - (rangee.clientWidth - b.offsetWidth) / 2);
+      }
+    } else b.removeAttribute('aria-current');
   });
 }
 const ecranAffiche = () => Object.keys(ecrans).find((cle) => !ecrans[cle].hidden);
-/** Quitter l'écran affiché : confirmation s'il reste des changements non enregistrés (comme « ← Articles »), puis ils sont oubliés. */
+/** Quitter l'écran affiché : confirmation s'il reste des changements non enregistrés, puis ils sont oubliés. */
 function quitterEcranAffiche() {
   if ((estModifie() || pageModifiee() || bandeauModifie() || partageModifie() || armesModifiees() || accueilModifie())
     && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return false;
@@ -466,11 +472,6 @@ $('slug').addEventListener('change', () => {
   }
 });
 
-$('retour-liste').addEventListener('click', () => {
-  if (estModifie() && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
-  definirReference();
-  afficherListe();
-});
 
 // Alerte du navigateur si on quitte la page avec des modifications non enregistrées.
 window.addEventListener('beforeunload', (e) => {
@@ -1051,12 +1052,6 @@ async function ouvrirPage({ formulaire = null } = {}) {
   majStatutPage();
 }
 
-$('ouvrir-page-a-propos').addEventListener('click', () => ouvrirPage().catch(() => {}));
-$('page-retour').addEventListener('click', () => {
-  if (pageModifiee() && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
-  referencePage = JSON.stringify(lireFormulairePage());
-  afficherListe();
-});
 
 /** Premier problème du formulaire : [message, id du champ, langue] ou null. */
 function problemePage(f) {
@@ -1325,12 +1320,6 @@ async function ouvrirBandeau({ garde = null } = {}) {
   rendreBandeau();
 }
 
-$('ouvrir-bandeau').addEventListener('click', () => ouvrirBandeau().catch(() => {}));
-$('bandeau-retour').addEventListener('click', () => {
-  if (bandeauModifie() && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
-  referenceBandeau = JSON.stringify(bandeau.messages);
-  afficherListe();
-});
 $('bandeau-annuler').addEventListener('click', () => {
   if (!bandeauModifie()) { annoncer('Aucun changement à annuler.'); return; }
   if (!window.confirm('Revenir aux messages enregistrés ? Les changements en cours seront perdus.')) return;
@@ -1358,7 +1347,7 @@ $('bandeau-enregistrer').addEventListener('click', async () => {
   } catch (err) {
     if (err instanceof ErreurSession) return;
     if (err instanceof ErreurApi && err.statut === 409) {
-      erreurDans('erreur-bandeau', `${messageErreur(err)} Touchez « ← Articles », puis rouvrez le bandeau.`);
+      erreurDans('erreur-bandeau', `${messageErreur(err)} Touchez « Articles » dans le menu, puis rouvrez le bandeau.`);
     } else erreurDans('erreur-bandeau', `Enregistrement impossible : ${messageErreur(err)}`);
   } finally {
     b.disabled = false;
@@ -1406,12 +1395,6 @@ async function ouvrirPartage({ garde = null } = {}) {
   rendrePartage();
 }
 
-$('ouvrir-partage').addEventListener('click', () => ouvrirPartage().catch(() => {}));
-$('partage-retour').addEventListener('click', () => {
-  if (partageModifie() && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
-  referencePartage = JSON.stringify(lireFormulairePartage());
-  afficherListe();
-});
 $('partage-annuler').addEventListener('click', () => {
   if (!partageModifie()) { annoncer('Aucun changement à annuler.'); return; }
   const r = JSON.parse(referencePartage);
@@ -1441,7 +1424,7 @@ $('partage-enregistrer').addEventListener('click', async () => {
     annoncer('Aperçu de partage enregistré : en ligne dans une minute environ. Discord et WhatsApp peuvent garder l’ancien quelques jours.', { duree: 9000 });
   } catch (err) {
     if (err instanceof ErreurSession) return;
-    if (err instanceof ErreurApi && err.statut === 409) erreurDans('erreur-partage', `${messageErreur(err)} Touchez « ← Articles », puis rouvrez l’aperçu.`);
+    if (err instanceof ErreurApi && err.statut === 409) erreurDans('erreur-partage', `${messageErreur(err)} Touchez « Articles » dans le menu, puis rouvrez le partage.`);
     else erreurDans('erreur-partage', `Enregistrement impossible : ${messageErreur(err)}`);
   } finally {
     b.disabled = false;
@@ -1681,12 +1664,6 @@ async function ouvrirArmes({ garde = null } = {}) {
   rendreArmes();
 }
 
-$('ouvrir-armes').addEventListener('click', () => ouvrirArmes().catch(() => {}));
-$('armes-retour').addEventListener('click', () => {
-  if (armesModifiees() && !window.confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
-  referenceArmes = JSON.stringify(armesEtat.armes);
-  afficherListe();
-});
 $('armes-annuler').addEventListener('click', () => {
   if (!armesModifiees()) { annoncer('Aucun changement à annuler.'); return; }
   if (!window.confirm('Revenir aux réglages enregistrés ? Les changements en cours seront perdus.')) return;
@@ -1723,7 +1700,7 @@ $('armes-enregistrer').addEventListener('click', async () => {
     annoncer('Armes enregistrées : en ligne dans une minute environ (le temps que le site soit republié).', { duree: 9000 });
   } catch (err) {
     if (err instanceof ErreurSession) return;
-    if (err instanceof ErreurApi && err.statut === 409) erreurDans('erreur-armes', `${messageErreur(err)} Touchez « ← Articles », puis rouvrez les armes.`);
+    if (err instanceof ErreurApi && err.statut === 409) erreurDans('erreur-armes', `${messageErreur(err)} Touchez « Articles » dans le menu, puis rouvrez les armes.`);
     else erreurDans('erreur-armes', `Enregistrement impossible : ${messageErreur(err)}`);
   } finally {
     b.disabled = false;
@@ -2036,13 +2013,6 @@ $('accueil-versions').addEventListener('click', (e) => {
   }
 });
 
-$('ouvrir-accueil').addEventListener('click', () => ouvrirAccueil().catch(() => {}));
-$('accueil-retour').addEventListener('click', () => {
-  if (accueilModifie() && !window.confirm('La date choisie n’est pas enregistrée. Quitter quand même ?')) return;
-  referenceAccueil = JSON.stringify(lireProgrammation());
-  document.querySelectorAll('#accueil-versions video').forEach((v) => v.pause());
-  afficherListe();
-});
 ['accueil-cible', 'accueil-date', 'accueil-heure'].forEach((id) => $(id).addEventListener('input', rendreRecapAccueil));
 window.addEventListener('focus', () => { if (!ecrans.accueil.hidden) { rendreApercuAccueil(); rendreRecapAccueil(); } });
 

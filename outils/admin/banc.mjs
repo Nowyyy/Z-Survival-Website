@@ -162,11 +162,12 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false } =
   };
 }
 
-// Ouvre un écran de l'admin depuis n'importe où : par le menu de gauche quand il est affiché (ordinateur, 1100 px et plus), sinon par son
-// bouton de « Pages du site » (liste des articles, téléphone et tablette). cle : page, bandeau, partage, armes, accueil.
-const BOUTONS_PAGES = { page: '#ouvrir-page-a-propos', bandeau: '#ouvrir-bandeau', partage: '#ouvrir-partage', armes: '#ouvrir-armes', accueil: '#ouvrir-accueil' };
+// Ouvre un écran de l'admin depuis n'importe où, par le menu des catégories (seule navigation de l'admin : colonne à gauche sur ordinateur,
+// rangée en haut sur téléphone). cle : liste (articles), accueil, bandeau, armes, page (« À propos »), partage.
 export async function ouvrirDepuisListe(page, cle) {
-  const menu = page.locator(`#menu [data-menu="${cle}"]`);
-  if (await menu.isVisible()) await menu.click();
-  else await page.click(BOUTONS_PAGES[cle]);
+  await page.click(`#menu [data-menu="${cle}"]`);
+}
+/** Retour à la liste des articles (« Articles » du menu). */
+export async function revenirListe(page) {
+  await page.click('#menu [data-menu="liste"]');
 }
