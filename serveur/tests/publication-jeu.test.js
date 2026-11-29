@@ -57,13 +57,39 @@ function siteSimule() {
   return etat;
 }
 
-let s; let jeu; let site; let horloge;
+let s; let jeu; let site; let horloge; let google;
+// Lot publication-jeu-4 : serveur de métadonnées et Cloud Tasks simulés (réveils ponctuels).
+const JETON_GOOGLE = `ya29.${randomBytes(24).toString('hex')}`;
+const FILE = 'projects/z-survival-website/locations/europe-west3/queues/publication-jeu';
+const ENV_REVEILS = { FILE_REVEILS: FILE, REVEILS_API: 'https://taches.test', METADONNEES_URL: 'http://meta.test' };
+function googleSimule() {
+  const etat = { taches: [], noms: new Set(), jetons: 0, panne: false };
+  etat.fetch = async (url, o = {}) => {
+    if (url.startsWith('http://meta.test/computeMetadata/v1/instance/service-accounts/default/token')) {
+      if (o.headers?.['Metadata-Flavor'] !== 'Google') return new Response('', { status: 403 });
+      etat.jetons += 1;
+      return Response.json({ access_token: JETON_GOOGLE, expires_in: 3599, token_type: 'Bearer' });
+    }
+    if (url === `https://taches.test/v2/${FILE}/tasks` && o.method === 'POST') {
+      if (o.headers?.Authorization !== `Bearer ${JETON_GOOGLE}`) return new Response('{}', { status: 401 });
+      if (etat.panne) return new Response('{}', { status: 503 });
+      const tache = JSON.parse(o.body).task;
+      if (etat.noms.has(tache.name)) return Response.json({ error: { status: 'ALREADY_EXISTS' } }, { status: 409 });
+      etat.noms.add(tache.name);
+      etat.taches.push(tache);
+      return Response.json(tache);
+    }
+    return new Response('{}', { status: 404 });
+  };
+  return etat;
+}
 async function preparer({ env = {}, maintenant = Date.parse('2026-12-05T12:00:00Z') } = {}) {
   horloge = { t: maintenant };
   jeu = jeuSimule({ jeton: JETON_JEU, avance: 'auto', maintenant: () => horloge.t, prs: { [PR]: { titre: 'Lot 9m — v0.9', sha: SHA } } });
   site = siteSimule();
+  google = googleSimule();
   const verifierOidc = creerVerificateurOidc({ maintenant: () => horloge.t, fetchCles: async (u) => (u === ADRESSE_CLES_GOOGLE ? Response.json(JWKS) : new Response('', { status: 404 })) });
-  s = await fabriquer({ env: { GITHUB_JETON_JEU: JETON_JEU, GITHUB_JETON_IMAGES: JETON_SITE, ...env }, fetchJeu: (...a) => jeu.fetch(...a), fetchGithub: (...a) => site.fetch(...a), verifierOidc });
+  s = await fabriquer({ env: { GITHUB_JETON_JEU: JETON_JEU, GITHUB_JETON_IMAGES: JETON_SITE, ...env }, fetchJeu: (...a) => jeu.fetch(...a), fetchGithub: (...a) => site.fetch(...a), verifierOidc, fetchGoogle: (...a) => google.fetch(...a) });
   s.horloge.t = maintenant;
   horloge = s.horloge;
   await s.connecter(); // la vraie connexion marche ; ensuite, jt() à chaque requête
@@ -116,7 +142,7 @@ describe('publication du jeu', () => {
     assert.equal((await s.requete('POST', '/api/tache/publication-jeu', { entetes: { Authorization: `Bearer ${faux}` } })).statut, 401);
     const ok = await tache();
     assert.equal(ok.statut, 200);
-    assert.deepEqual(ok.json, { configure: true, envoyees: 0, suivies: 0 });
+    assert.deepEqual(ok.json, { configure: true, envoyees: 0, suivies: 0, prochain_reveil: null });
     assert.ok(s.lignes.some((l) => l.includes('appel refusé')));
   });
 
@@ -638,5 +664,138 @@ describe('version prête du jeu', () => {
     assert.equal(r.json.pret, null);
     assert.equal(r.json.pr, null);
     assert.match(r.json.raison, /Aucune Pull Request d'instantané/);
+  });
+});
+
+// ---------- Lot publication-jeu-4 : réveils ponctuels (Cloud Tasks) au lieu d'un appel par minute ----------
+describe('réveils ponctuels', () => {
+  beforeEach(() => preparer({ env: ENV_REVEILS }));
+  afterEach(() => s.fermer());
+  const heuresTaches = () => google.taches.map((x) => x.scheduleTime);
+
+  test('au repos : aucun réveil ; sortie planifiée : un réveil à H − 30, pas recréé à chaque lecture', async () => {
+    let e = (await etat()).json;
+    assert.equal(e.reveil.configure, true);
+    assert.equal(e.reveil.prochain, null);
+    assert.equal(google.taches.length, 0);
+    await planifier();
+    e = (await etat()).json;
+    await etat();
+    assert.deepEqual(heuresTaches(), ['2026-12-05T17:30:00.000Z']);
+    assert.equal(e.reveil.prochain, '2026-12-05T17:30:00.000Z');
+    const tache = google.taches[0];
+    assert.equal(tache.httpRequest.url, `${ADRESSE_SERVICE}/api/tache/publication-jeu`);
+    assert.equal(tache.httpRequest.httpMethod, 'POST');
+    assert.deepEqual(tache.httpRequest.oidcToken, { serviceAccountEmail: COMPTE_TACHE, audience: ADRESSE_SERVICE });
+    assert.match(tache.name, new RegExp(`^${FILE}/tasks/r[0-9a-f]{8}-\\d+$`));
+  });
+
+  test('sortie à plus de 24 h : une veille par jour jusqu\'à H − 30', async () => {
+    await planifier({ date: '2026-12-08', heure: '19:00' });
+    assert.deepEqual(heuresTaches(), ['2026-12-06T12:00:00.000Z']);
+    horloge.t = Date.parse('2026-12-06T12:00:00Z');
+    const r = await tache();
+    assert.equal(r.json.prochain_reveil, '2026-12-07T12:00:00.000Z');
+    horloge.t = Date.parse('2026-12-07T12:00:00Z');
+    assert.equal((await tache()).json.prochain_reveil, '2026-12-08T12:00:00.000Z');
+    horloge.t = Date.parse('2026-12-08T12:00:00Z');
+    assert.equal((await tache()).json.prochain_reveil, '2026-12-08T17:30:00.000Z', 'dernier réveil à H − 30');
+    assert.equal(dispatches().length, 0);
+  });
+
+  test('après l\'envoi : un réveil par minute jusqu\'à la fin de l\'exécution, puis plus rien', async () => {
+    await planifier();
+    horloge.t = Date.parse('2026-12-05T17:30:00Z');
+    let r = await tache();
+    assert.equal(r.json.envoyees, 1);
+    assert.equal(r.json.prochain_reveil, '2026-12-05T17:31:00.000Z');
+    let n = 0;
+    while (r.json.prochain_reveil && n < 40) {
+      horloge.t = Date.parse(r.json.prochain_reveil);
+      r = await tache();
+      n += 1;
+    }
+    assert.equal(r.json.prochain_reveil, null, 'le serveur se rendort');
+    assert.ok(n >= 30 && n <= 31, `${n} réveils pendant l'attente de l'heure`);
+    assert.equal(dispatches().length, 1);
+    assert.equal((await etat()).json.historique[0].statut, 'publie');
+    assert.equal(google.taches.length, n + 1);
+  });
+
+  test('accueil reprogrammé depuis l\'admin : la sortie liée suit tout de suite et son réveil est reprogrammé', async () => {
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
+    await planifier(HIVER, { liaison: 'accueil' });
+    const a = (await s.requete('GET', '/api/admin/accueil', { jeton: jt() })).json;
+    const r = await s.requete('PUT', '/api/admin/accueil', { jeton: jt(), corps: { versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T21:00:00+01:00' }, sha: a.sha } });
+    assert.equal(r.statut, 200);
+    let e = (await etat()).json;
+    assert.equal(e.active.heure, '2026-12-05T21:00:00+01:00');
+    // Sortie retardée : le réveil déjà prévu plus tôt (17:30) suffit ; à son passage il ne fait rien et programme le suivant (19:30).
+    assert.deepEqual(heuresTaches(), ['2026-12-05T17:30:00.000Z']);
+    horloge.t = Date.parse('2026-12-05T17:30:00Z');
+    const t1 = await tache();
+    assert.equal(t1.json.envoyees, 0);
+    assert.equal(t1.json.prochain_reveil, '2026-12-05T19:30:00.000Z');
+    assert.equal(dispatches().length, 0);
+    // Sortie avancée : un réveil plus tôt est programmé tout de suite.
+    const a2 = (await s.requete('GET', '/api/admin/accueil', { jeton: jt() })).json;
+    await s.requete('PUT', '/api/admin/accueil', { jeton: jt(), corps: { versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T20:00:00+01:00' }, sha: a2.sha } });
+    e = (await etat()).json;
+    assert.equal(e.active.heure, '2026-12-05T20:00:00+01:00');
+    assert.equal(heuresTaches().at(-1), '2026-12-05T18:30:00.000Z');
+    assert.equal(e.reveil.prochain, '2026-12-05T18:30:00.000Z');
+  });
+
+  test('essai à blanc : réveils chaque minute le temps du suivi, puis plus rien', async () => {
+    const r = await s.requete('POST', '/api/admin/jeu/essai', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA } });
+    assert.equal(r.json.reveil.prochain, '2026-12-05T12:01:00.000Z');
+    jeu.terminer('success');
+    horloge.t = Date.parse('2026-12-05T12:01:00Z');
+    const t1 = await tache();
+    assert.equal(t1.json.prochain_reveil, null);
+  });
+
+  test('annulation avant l\'envoi : plus de réveil ; l\'ancien s\'exécute sans rien faire', async () => {
+    const p = (await planifier()).json.publication;
+    await s.requete('POST', `/api/admin/jeu/${p.id}/annuler`, { jeton: jt() });
+    horloge.t = Date.parse('2026-12-05T17:30:00Z');
+    const r = await tache();
+    assert.deepEqual([r.json.envoyees, r.json.prochain_reveil], [0, null]);
+    assert.equal(google.taches.length, 1);
+  });
+
+  test('même minute demandée deux fois : une seule tâche (nom fixé par la minute)', async () => {
+    await planifier();
+    await s.db.execute('DELETE FROM reveils');
+    const e = (await etat()).json;
+    assert.equal(e.reveil.resultat, 'existant');
+    assert.equal(google.taches.length, 1);
+    assert.equal(e.reveil.prochain, '2026-12-05T17:30:00.000Z');
+  });
+
+  test('Cloud Tasks en panne : la planification marche quand même, l\'alerte est journalisée ; aucun jeton renvoyé ni journalisé', async () => {
+    google.panne = true;
+    const r = await planifier();
+    assert.equal(r.statut, 201);
+    assert.equal(r.json.reveil.prochain, null);
+    assert.equal(r.json.reveil.resultat, 'erreur');
+    google.panne = false;
+    const e = await etat();
+    assert.equal(e.json.reveil.prochain, '2026-12-05T17:30:00.000Z', 'rattrapé à la lecture suivante');
+    const journal = s.lignes.join('\n');
+    assert.ok(journal.includes('réveil non programmé'));
+    for (const texte of [r.texte, e.texte, journal]) assert.ok(!texte.includes(JETON_GOOGLE) && !texte.includes(JETON_JEU));
+    assert.equal(google.jetons, 1, 'jeton d\'accès gardé en mémoire, pas redemandé à chaque réveil');
+  });
+});
+
+describe('réveils non configurés', () => {
+  beforeEach(() => preparer());
+  afterEach(() => s.fermer());
+  test('sans file : rien n\'est programmé, aucun appel à Google, l\'admin le sait', async () => {
+    const r = await planifier();
+    assert.equal(r.json.reveil.configure, false);
+    assert.equal(r.json.reveil.resultat, 'non_configure');
+    assert.equal(google.jetons + google.taches.length, 0);
   });
 });

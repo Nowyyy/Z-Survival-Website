@@ -27,7 +27,7 @@ const libre = () => new Promise((ok) => {
 /** Fausse API GitHub (contents) : listage de img/actus, lecture (sha), PUT → écrit le fichier dans dossierSite (comme GitHub Pages le
  *  republierait), DELETE → l'efface. etat.commits : écritures ; etat.suppressions : suppressions. */
 async function fausseApiGithub(dossierSite, jeton, { jeu = null, jwks = null } = {}) {
-  const etat = { commits: [], suppressions: [], refus: false, fichiers: new Map() };
+  const etat = { commits: [], suppressions: [], refus: false, fichiers: new Map(), reveils: [] };
   const json = (res, statut, corps) => { res.writeHead(statut, { 'content-type': 'application/json' }); res.end(JSON.stringify(corps)); };
   const serveur = createServer((req, res) => {
     let corps = '';
@@ -35,6 +35,21 @@ async function fausseApiGithub(dossierSite, jeton, { jeu = null, jwks = null } =
     req.on('end', async () => {
       // Lot publication-jeu : clés « de Google » du banc (vérification OIDC de la tâche) et dépôt du jeu (double du mécanisme).
       if (jwks && req.url === '/cles-google') { json(res, 200, jwks); return; }
+      // Lot publication-jeu-4 : serveur de métadonnées et Cloud Tasks simulés (réveils notés dans etat.reveils ; ceux des 3 prochaines minutes
+      // sont exécutés à leur heure, comme Cloud Tasks : appel de la route de la tâche avec un jeton OIDC signé par les clés du banc).
+      if (req.url.startsWith('/computeMetadata/v1/instance/service-accounts/default/token')) {
+        if (req.headers['metadata-flavor'] !== 'Google') { json(res, 403, {}); return; }
+        json(res, 200, { access_token: `banc-${randomBytes(8).toString('hex')}`, expires_in: 3599 });
+        return;
+      }
+      if (/^\/v2\/projects\/[^/]+\/locations\/[^/]+\/queues\/[^/]+\/tasks$/.test(req.url) && req.method === 'POST') {
+        const tache = JSON.parse(corps).task;
+        if (etat.reveils.some((x) => x.name === tache.name)) { json(res, 409, { error: { status: 'ALREADY_EXISTS' } }); return; }
+        etat.reveils.push(tache);
+        etat.executer?.(tache);
+        json(res, 200, tache);
+        return;
+      }
       if (jeu && req.url.startsWith('/repos/Nowyyy/Z-Survival/')) {
         try {
           const r = await jeu.fetch(`http://banc${req.url}`, { method: req.method, headers: { Authorization: req.headers.authorization }, body: corps || undefined });
@@ -115,6 +130,9 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false, av
     ...(avecJetonGithub ? { GITHUB_JETON_IMAGES: jetonGithub } : {}),
     ...(avecJeu ? { GITHUB_JETON_JEU: jetonJeu } : {}),
     TACHE_CLES_URL: `${github.adresse}/cles-google`,
+    FILE_REVEILS: 'projects/z-survival-website/locations/europe-west3/queues/publication-jeu',
+    REVEILS_API: github.adresse,
+    METADONNEES_URL: github.adresse,
   };
   const journalServeur = [];
   const processus = spawn(process.execPath, ['src/index.js'], { cwd: join(RACINE, 'serveur'), env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -178,7 +196,17 @@ export async function demarrerBanc({ avecJetonGithub = true, journal = false, av
     return { statut: r.status, json: await r.json().catch(() => null) };
   }
 
+  const minuteurs = [];
+  github.etat.executer = (t) => {
+    const attente = Date.parse(t.scheduleTime) - Date.now();
+    if (attente > 3 * 60 * 1000) return;
+    const m = setTimeout(() => { tache().then((r) => { github.etat.executes = (github.etat.executes ?? 0) + (r.statut === 200 ? 1 : 0); }).catch(() => {}); }, Math.max(0, attente));
+    m.unref();
+    minuteurs.push(m);
+  };
+
   function fermer() {
+    minuteurs.forEach(clearTimeout);
     processus.kill('SIGTERM');
     github.fermer();
     copie.fermer();

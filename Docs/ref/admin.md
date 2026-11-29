@@ -265,7 +265,9 @@ seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Me
 - **Liaison automatique** : reprogrammer l'accueil (rubrique Accueil) **déplace la sortie du jeu** tant qu'elle n'est pas partie et qu'il reste 40 minutes
   au moins ; annuler la programmation de l'accueil, ou une heure trop proche, ne fait qu'**afficher une alerte**. Si la sortie du jeu **échoue** au moins
   5 minutes avant l'heure, le changement programmé de l'accueil est **retiré tout seul** (le site ne change pas) ; plus tard, une alerte le signale.
-- « **Jeton absent** » : le jeton GitHub du jeu n'est pas encore rangé (création et rangement : fiche, « Jeton du jeu et tâche planifiée »).
+- « **Jeton absent** » : le jeton GitHub du jeu n'est pas encore rangé (création et rangement : fiche, « Jeton du jeu et réveils du serveur »).
+- **Prochain réveil du serveur** (lot publication-jeu-4) : sous le texte d'aide, l'heure du prochain réveil (Paris et UTC), ou « Aucun réveil prévu : rien
+  n'est planifié, le serveur dort ». « Réveils du serveur non configurés » : recoller la ligne `installer-gcp.sh --publication-jeu` dans Cloud Shell.
 - Alerte « elle est maintenant programmée … » sur la sortie planifiée : l'accueil a été reprogrammé ailleurs ; reprogrammer l'un ou l'autre.
 - Repli : GitHub → `Nowyyy/Z-Survival` → Actions → « Publication » → « Run workflow ».
 

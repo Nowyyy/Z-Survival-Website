@@ -58,6 +58,7 @@ await ouvrirDepuisListe(page, 'jeu');
 await page.waitForSelector('#ecran-jeu:not([hidden])');
 verifier(await page.isHidden('#jeu-jeton-absent'), 'jeton du jeu rangé : pas d’alerte « jeton absent »');
 verifier((await page.textContent('#jeu-statut')).includes('Aucune sortie planifiée'), 'état : aucune sortie planifiée');
+verifier((await page.textContent('#jeu-reveil')).includes('Aucun réveil prévu') && banc.github.reveils.length === 0, 'au repos : aucun réveil du serveur programmé');
 
 // Lot publication-jeu-2 : « Récupérer la version prête » (ligne « PRÊT À PLANIFIER » de l'agent du jeu sur la PR dev → main).
 const attendreInfo = (texte) => page.waitForFunction((t) => document.getElementById('jeu-pret-info').textContent.includes(t), texte);
@@ -124,6 +125,9 @@ const texteEssai = await page.textContent('#jeu-essais');
 verifier(/rien n'a été publié/.test(texteEssai) && /acceptée au vrai déclenchement/.test(texteEssai), 'compte rendu du mécanisme affiché (heure acceptée)');
 verifier(texteEssai.includes('Voir l’exécution dans GitHub'), 'lien vers l’exécution affiché');
 verifier(dialogues.some((d) => d.includes('essai à blanc') && d.includes(SHA)), 'confirmation avant l’essai');
+verifier(banc.github.reveils.length >= 1, `essai : réveil programmé pour le suivi (${banc.github.reveils.length})`);
+await page.waitForFunction(() => document.getElementById('jeu-reveil').textContent.includes('Aucun réveil prévu'), null, { timeout: 30000 });
+verifier(true, 'essai terminé : plus aucun réveil prévu, le serveur se rendort');
 await capture(page, 'jeu-essai-375');
 
 // --- 2. Liaison avec la bascule programmée de l'accueil, puis planification ---
@@ -147,6 +151,16 @@ verifier(recap.includes('Version : v0.9') && recap.includes(`n° ${PR}`) && reca
 const active = await page.textContent('#jeu-active');
 verifier(active.includes('Planifié') && active.includes('même minute ✔') && active.includes('Envoi au jeu'), 'sortie planifiée affichée, liée à l’accueil (même minute), envoi prévu');
 verifier(await page.isDisabled('#jeu-planifier'), 'une seule sortie à la fois : « Planifier » désactivé');
+const envoiPrevu = new Date(sortie - 30 * 60 * 1000).toISOString();
+// Un réveil plus tôt (suivi de l'essai) peut encore être prévu : à son passage, le serveur programme celui de H − 30 (attente : 3 min au plus).
+for (let i = 0; i < 180 && !banc.github.reveils.some((x) => x.scheduleTime === envoiPrevu); i += 1) await page.waitForTimeout(1000);
+await page.click('#jeu-actualiser');
+await page.waitForFunction((h) => document.getElementById('jeu-reveil').textContent.includes(`${h} UTC`), envoiPrevu.slice(11, 16), { timeout: 10000 }).catch(() => {});
+const reveilSortie = banc.github.reveils.find((x) => x.scheduleTime === envoiPrevu);
+verifier(reveilSortie?.scheduleTime === envoiPrevu && reveilSortie.httpRequest.url.endsWith('/api/tache/publication-jeu')
+  && reveilSortie.httpRequest.oidcToken?.serviceAccountEmail?.startsWith('planificateur-site@'), `réveil Cloud Tasks programmé à H − 30 (${envoiPrevu}), signé par planificateur-site`);
+verifier((await page.textContent('#jeu-reveil')).includes(`Prochain réveil du serveur : le ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(sortie - 30 * 60 * 1000)}`)
+  && (await page.textContent('#jeu-reveil')).includes(`${envoiPrevu.slice(11, 16)} UTC`), 'admin : prochain réveil du serveur affiché (heure de Paris et UTC)');
 const deux = await banc.api('POST', '/api/admin/jeu/planifier', { jeton, corps: { version: 'v1.0', pr: PR, sha: SHA, date: isoSortie.slice(0, 10), heure: isoSortie.slice(11, 16) } });
 verifier(deux.statut === 409, 'deuxième planification refusée (409)');
 const passee = await banc.api('POST', '/api/admin/jeu/planifier', { jeton, corps: { version: 'v1.0', pr: PR, sha: SHA, date: '2020-01-01', heure: '19:00' } });
@@ -189,6 +203,7 @@ verifier(apresAnnul.json.bascule === null, 'réponse « oui » : la programmatio
 verifier((await page.textContent('#jeu-historique')).includes('Annulé'), 'annulée : visible dans les sorties précédentes');
 verifier(banc.jeu.appels.filter((a) => a.methode === 'POST').length === appelsAvant, 'annulation avant l’envoi : aucun appel au jeu');
 verifier(!(await page.isDisabled('#jeu-planifier')), 'une nouvelle sortie peut être planifiée');
+verifier((await page.textContent('#jeu-reveil')).includes('Aucun réveil prévu'), 'sortie annulée : plus aucun réveil prévu');
 
 // --- 3. Tailles d'écran ---
 console.log('\n# Tailles d’écran');
@@ -215,6 +230,7 @@ await ouvrirDepuisListe(p2.page, 'jeu');
 await p2.page.waitForSelector('#ecran-jeu:not([hidden])');
 verifier(await p2.page.isVisible('#jeu-jeton-absent') && (await p2.page.textContent('#jeu-statut')) === 'Jeton absent', '« Jeton absent » affiché clairement');
 verifier(await p2.page.isDisabled('#jeu-essai') && await p2.page.isDisabled('#jeu-planifier'), 'essai et planification désactivés');
+verifier(await p2.page.isHidden('#jeu-reveil'), 'jeton absent : pas de ligne de réveil (l’alerte du jeton suffit)');
 verifier(await p2.page.isHidden('#erreur-jeu') && p2.erreurs.length === 0, `aucune erreur${p2.erreurs.length ? ` (${p2.erreurs.join(' | ')})` : ''}`);
 await capture(p2.page, 'jeu-jeton-absent-375');
 await p2.contexte.close();

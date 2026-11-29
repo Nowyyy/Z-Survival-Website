@@ -16,8 +16,9 @@
 #   bash <(curl -fsSL https://raw.githubusercontent.com/Nowyyy/Z-Survival-Website/main/serveur/deploiement/installer-gcp.sh) --discord
 #
 # Pour la publication du jeu planifiée depuis l'admin (lot publication-jeu, Docs/ref/publication-jeu.md), ajouter « --publication-jeu » :
-# range le jeton GitHub du JEU (dépôt Nowyyy/Z-Survival), le donne au serveur, et crée (ou remet à jour) la tâche Cloud Scheduler
-# « publication-jeu » qui appelle le serveur chaque minute avec un jeton OIDC du compte « planificateur-site » (aucun droit) :
+# range le jeton GitHub du JEU (dépôt Nowyyy/Z-Survival), le donne au serveur, et crée la file Cloud Tasks « publication-jeu » dans laquelle
+# le serveur programme ses réveils ponctuels (lot publication-jeu-4 : aucun appel quand rien n'est planifié ; jeton OIDC du compte
+# « planificateur-site », sans aucun droit) ; supprime l'ancienne tâche Cloud Scheduler (un appel par minute) si elle existe :
 #
 #   bash <(curl -fsSL https://raw.githubusercontent.com/Nowyyy/Z-Survival-Website/main/serveur/deploiement/installer-gcp.sh) --publication-jeu
 #
@@ -77,7 +78,7 @@ main() {
   local S_DISCORD="discord-webhook-actus"
   # Lot publication-jeu : jeton GitHub du dépôt du jeu (facultatif ; sans lui, la rubrique « Jeu » de l'admin affiche « jeton absent »),
   # tâche Cloud Scheduler et son compte de service (aucun rôle : il ne sert qu'à signer l'appel, vérifié par le serveur).
-  local S_JEU="github-jeton-jeu" DEPOT_JEU="Nowyyy/Z-Survival" TACHE="publication-jeu" SA_TACHE="planificateur-site"
+  local S_JEU="github-jeton-jeu" DEPOT_JEU="Nowyyy/Z-Survival" TACHE="publication-jeu" SA_TACHE="planificateur-site" FILE_REVEILS_NOM="publication-jeu"
   local IMAGE_ATTENTE="us-docker.pkg.dev/cloudrun/container/hello"
 
   local ETAPE="démarrage"
@@ -297,45 +298,75 @@ main() {
     unset jeton_jeu
     return 0
   }
-  # Donne le jeton du jeu au serveur (GITHUB_JETON_JEU, version « latest ») avec l'audience attendue de la tâche (TACHE_AUDIENCE = adresse
-  # du service), puis crée ou remet à jour la tâche Cloud Scheduler (chaque minute, jeton OIDC du compte planificateur-site).
+  # Réveils ponctuels (lot publication-jeu-4) : crée la file Cloud Tasks « publication-jeu » (europe-west3, sinon europe-west1) et le compte
+  # planificateur-site (aucun rôle : il ne sert qu'à signer l'appel), donne au compte du serveur SEULEMENT le droit d'ajouter des tâches à cette
+  # file et d'émettre le jeton de planificateur-site, passe au serveur l'adresse de la file, le jeton du jeu (GITHUB_JETON_JEU) et l'audience
+  # attendue (TACHE_AUDIENCE), supprime l'ancienne tâche Cloud Scheduler (un appel par minute, lot publication-jeu) si elle existe, puis essaie.
   brancher_publication_jeu() {
-    local avec_jeton="$1" adresse email_tache="${SA_TACHE}@${projet}.iam.gserviceaccount.com" verbe options code
+    local avec_jeton="$1" adresse email_tache="${SA_TACHE}@${projet}.iam.gserviceaccount.com" options region_file="" nom code r
     if ! existe gcloud run services describe "$SERVICE" --region="$REGION"; then
       info "Service Cloud Run pas encore créé : relancez ce script sans option pour l'installation complète."; return 0
     fi
     adresse="$(gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)')"
-    options=(--update-env-vars="TACHE_AUDIENCE=${adresse},TACHE_COMPTE=${email_tache}")
+
+    titre "Réveils ponctuels du serveur (Cloud Tasks : aucun appel quand rien n'est planifié)"
+    gcloud services enable cloudtasks.googleapis.com --quiet >/dev/null
+    attendre_api "Cloud Tasks" gcloud tasks queues list --location="$REGION" --limit=1
+    if ! existe gcloud iam service-accounts describe "$email_tache"; then
+      gcloud iam service-accounts create "$SA_TACHE" --display-name="Réveils publication-jeu (signe l'appel, aucun droit)" --quiet >/dev/null
+      fait "Compte « ${SA_TACHE} » créé (aucun rôle)"
+    fi
+    local reglages=(--max-attempts=3 --min-backoff=10s --max-backoff=60s --max-dispatches-per-second=1 --max-concurrent-dispatches=2)
+    for r in "$REGION" europe-west1; do
+      if existe gcloud tasks queues describe "$FILE_REVEILS_NOM" --location="$r"; then
+        gcloud tasks queues update "$FILE_REVEILS_NOM" --location="$r" "${reglages[@]}" --quiet >/dev/null
+        region_file="$r"; break
+      fi
+    done
+    if [[ -z "$region_file" ]]; then
+      for r in "$REGION" europe-west1; do
+        if gcloud tasks queues create "$FILE_REVEILS_NOM" --location="$r" "${reglages[@]}" --quiet >/dev/null 2>&1; then region_file="$r"; break; fi
+        info "File Cloud Tasks impossible à créer en ${r}, essai suivant…"
+      done
+    fi
+    if [[ -z "$region_file" ]]; then
+      echo "✖ Impossible de créer la file Cloud Tasks (europe-west3 ni europe-west1). Relancez dans quelques minutes ; sinon, me prévenir." >&2
+      return 1
+    fi
+    fait "File « ${FILE_REVEILS_NOM} » prête (${region_file}) : 3 essais au plus par réveil"
+    reessayer gcloud tasks queues add-iam-policy-binding "$FILE_REVEILS_NOM" --location="$region_file" \
+      --member="serviceAccount:${EMAIL_SERVEUR}" --role="roles/cloudtasks.enqueuer" --quiet >/dev/null
+    reessayer gcloud iam service-accounts add-iam-policy-binding "$email_tache" \
+      --member="serviceAccount:${EMAIL_SERVEUR}" --role="roles/iam.serviceAccountUser" --quiet >/dev/null
+    fait "Le serveur peut seulement ajouter des réveils à cette file (signés par « ${SA_TACHE} »)"
+
+    options=(--update-env-vars="TACHE_AUDIENCE=${adresse},TACHE_COMPTE=${email_tache},FILE_REVEILS=projects/${projet}/locations/${region_file}/queues/${FILE_REVEILS_NOM}")
     if [[ "$avec_jeton" == 1 ]]; then
       reessayer gcloud secrets add-iam-policy-binding "$S_JEU" --member="serviceAccount:${EMAIL_SERVEUR}" \
         --role="roles/secretmanager.secretAccessor" --quiet >/dev/null
       options+=(--update-secrets="GITHUB_JETON_JEU=${S_JEU}:latest")
     fi
     gcloud run services update "$SERVICE" --region="$REGION" "${options[@]}" --quiet >/dev/null
-    if [[ "$avec_jeton" == 1 ]]; then fait "Jeton du jeu donné au serveur (nouvelle révision lancée)"
+    if [[ "$avec_jeton" == 1 ]]; then fait "Jeton du jeu et file des réveils donnés au serveur (nouvelle révision lancée)"
     else info "Pas de jeton du jeu : la rubrique « Jeu » affichera « jeton absent » (relancez cette ligne avec le jeton)."; fi
 
-    titre "Tâche planifiée « ${TACHE} » (Cloud Scheduler, chaque minute)"
-    gcloud services enable cloudscheduler.googleapis.com --quiet >/dev/null
-    attendre_api "Cloud Scheduler" gcloud scheduler jobs list --location="$REGION" --limit=1
-    if ! existe gcloud iam service-accounts describe "$email_tache"; then
-      gcloud iam service-accounts create "$SA_TACHE" --display-name="Tâche planifiée publication-jeu (signe l'appel, aucun droit)" --quiet >/dev/null
-      fait "Compte « ${SA_TACHE} » créé (aucun rôle)"
+    # Ancienne tâche Cloud Scheduler (lot publication-jeu, un appel par minute) : supprimée si elle existe.
+    if existe gcloud scheduler jobs describe "$TACHE" --location="$REGION"; then
+      gcloud scheduler jobs delete "$TACHE" --location="$REGION" --quiet >/dev/null
+      fait "Ancienne tâche Cloud Scheduler « ${TACHE} » (un appel par minute) supprimée"
     fi
-    if existe gcloud scheduler jobs describe "$TACHE" --location="$REGION"; then verbe=update; else verbe=create; fi
-    reessayer gcloud scheduler jobs "$verbe" http "$TACHE" --location="$REGION" --schedule='* * * * *' --time-zone='Europe/Paris' \
-      --uri="${adresse}/api/tache/publication-jeu" --http-method=POST \
-      --oidc-service-account-email="$email_tache" --oidc-token-audience="$adresse" \
-      --attempt-deadline=60s --max-retry-attempts=0 \
-      --description="Publication du jeu planifiée depuis l'admin (envoi à H - 30 min). Docs/ref/publication-jeu.md" --quiet >/dev/null
-    fait "Tâche « ${TACHE} » prête (${verbe}) : chaque minute, POST ${adresse}/api/tache/publication-jeu, jeton OIDC de ${SA_TACHE}"
-    info "Essai de la tâche (une fois, tout de suite)…"
+
+    info "Essai d'un réveil (une fois, tout de suite)…"
     sleep 20 # la nouvelle révision du serveur démarre
-    gcloud scheduler jobs run "$TACHE" --location="$REGION" --quiet >/dev/null || true
-    sleep 15
-    code="$(lire gcloud scheduler jobs describe "$TACHE" --location="$REGION" --format='value(status.code)')"
-    if [[ -z "$code" || "$code" == "0" ]]; then fait "La tâche a joint le serveur (appel accepté)"
-    else info "Dernier appel de la tâche : code ${code} (relancez la même ligne dans quelques minutes ; sinon, me prévenir)."; fi
+    nom="$(gcloud tasks create-http-task --queue="$FILE_REVEILS_NOM" --location="$region_file" --url="${adresse}/api/tache/publication-jeu" \
+      --method=POST --oidc-service-account-email="$email_tache" --oidc-token-audience="$adresse" --format='value(name)' --quiet 2>/dev/null || true)"
+    sleep 25
+    if [[ -n "$nom" ]] && ! existe gcloud tasks describe "$nom" --queue="$FILE_REVEILS_NOM" --location="$region_file"; then
+      fait "Le réveil d'essai a joint le serveur (appel accepté)"
+    else
+      code="$(lire gcloud tasks describe "$nom" --queue="$FILE_REVEILS_NOM" --location="$region_file" --format='value(lastAttempt.responseStatus.code)')"
+      info "Le réveil d'essai n'a pas abouti${code:+ (code ${code})} : relancez la même ligne dans quelques minutes ; sinon, me prévenir."
+    fi
   }
 
   if [[ "$JEU_SEUL" == 1 ]]; then
@@ -345,7 +376,7 @@ main() {
     if demander_jeton_jeu; then avec=1; elif a_une_valeur "$S_JEU"; then avec=1; fi
     brancher_publication_jeu "$avec"
     titre "Terminé"
-    info "Admin → menu « Jeu » : saisissez la version, la Pull Request et l'heure ; faites d'abord un essai à blanc."
+    info "Admin → menu « Jeu » : « Récupérer la version prête », essai à blanc, puis planification. Le serveur ne se réveille que pour une sortie."
     info "Pensez à noter l'expiration du jeton du jeu dans votre agenda."
     ETAPE="fin"
     return 0

@@ -45,7 +45,8 @@ Mode d'emploi pas à pas (installation, lancement en local, tests) : `serveur/LI
 | `serveur/src/images.js` | images des articles : contrôle, redimensionnement, WebP sans métadonnées, commit par l'API GitHub (lot 3b) |
 | `serveur/src/accueil.js` | version de l'accueil (lot 5b) : `contenus/accueil.json` lu et réécrit par l'API GitHub (v1 / v2, bascule programmée à l'heure de Paris) |
 | `serveur/src/publication-jeu.js` | publication du jeu planifiée (lot publication-jeu, `Docs/ref/publication-jeu.md`) : demandes, envoi unique à H − 30 min, suivi, annulation |
-| `serveur/src/oidc.js` | vérification du jeton OIDC de Google de la tâche Cloud Scheduler `publication-jeu` (sans dépendance) |
+| `serveur/src/oidc.js` | vérification du jeton OIDC de Google des réveils `publication-jeu` (sans dépendance) |
+| `serveur/src/reveils.js` | réveils ponctuels (lot publication-jeu-4) : tâches Cloud Tasks programmées par le serveur, seulement quand une sortie ou un essai est en route |
 | `serveur/migrations/NNN_nom.sql` | migrations versionnées |
 | `serveur/tests/` | tests (`npm test`, base SQLite en fichier temporaire) |
 | `serveur/Dockerfile` | image du serveur |
@@ -109,7 +110,7 @@ contenu_fr, contenu_en, modifie_le } }` ; `PUT /api/admin/pages/a-propos` avec `
 | `POST /api/admin/jeu/:id/annuler` | avant l'envoi : retirée sans appel à GitHub ; après l'envoi et avant l'heure : exécution annulée ; après l'heure : 409. Corps facultatif `{ retirer_accueil: true \| false }` (lot publication-jeu-2) : pour une sortie liée, retirer aussi la programmation de l'accueil (sinon elle est gardée) |
 | `GET /api/admin/jeu/pret` | version prête (lots publication-jeu-2 et -3) : PR ouverte de l'**instantané** `publication/v0.N` → `main` du jeu (repli : `dev` → `main` ; branches du dépôt du jeu seulement, jamais d'une copie) et sa dernière ligne `PRÊT À PLANIFIER version=… sha=…` écrite par le propriétaire ou un collaborateur, hash toujours en tête ; « Tests » réussi exigé sur ce hash, « Pages » réussi exigé s'il existe (sinon `non_verifie`, sans bloquer) → `{ pret: { version, pr, sha, le } \| null, pr: { numero, titre, sha, branche, source: "instantane" \| "dev", adresse }, ci: { tests, pages } \| null, raison }` ; **rien n'est proposé sans ligne valide et contrôles conformes** |
 | `PUT` / `DELETE /api/admin/jeu/brouillon` | brouillon unique de la rubrique |
-| `POST /api/tache/publication-jeu` | **tâche Cloud Scheduler seulement** (chaque minute) : jeton OIDC de Google obligatoire (compte `TACHE_COMPTE`, audience `TACHE_AUDIENCE`), 401 sinon ; envoie ce qui est dû une fois (verrou SQL) et suit les demandes envoyées → `{ configure, envoyees, suivies }`. Lot publication-jeu-2 : suit d'abord la liaison (sortie pas encore envoyée → nouvelle heure de l'accueil si elle est à 40 min au moins ; sinon, ou programmation retirée : alerte seulement), puis retient le site (programmation de l'accueil retirée) si une sortie liée a échoué ou a été annulée dans GitHub à 5 min au moins de l'heure |
+| `POST /api/tache/publication-jeu` | **réveils Cloud Tasks seulement** (lot publication-jeu-4 ; avant : tâche Cloud Scheduler chaque minute) : réponse en plus `prochain_reveil` (ISO ou `null` : le serveur se rendort) ; jeton OIDC de Google obligatoire (compte `TACHE_COMPTE`, audience `TACHE_AUDIENCE`), 401 sinon ; envoie ce qui est dû une fois (verrou SQL) et suit les demandes envoyées → `{ configure, envoyees, suivies }`. Lot publication-jeu-2 : suit d'abord la liaison (sortie pas encore envoyée → nouvelle heure de l'accueil si elle est à 40 min au moins ; sinon, ou programmation retirée : alerte seulement), puis retient le site (programmation de l'accueil retirée) si une sortie liée a échoué ou a été annulée dans GitHub à 5 min au moins de l'heure |
 
 - Champs acceptés : `slug`, `statut`, `date_publication`, `titre_fr`, `titre_en`, `contenu_fr`, `contenu_en`, `image`. Un champ inconnu est refusé (400).
 - `slug` : minuscules, chiffres et tirets (`nouvelle-carte`), 120 caractères au plus, unique (409 sinon).
@@ -190,7 +191,8 @@ Dates en texte ISO 8601 UTC, sauf `tentee_le` (millisecondes depuis 1970).
 **`publications_jeu`** (migration `004_publications_jeu.sql`, lot publication-jeu) : une ligne par demande (brouillon, essai, vraie sortie) :
 `demande_id` (unique, envoyé au jeu), `essai`, `statut` (`brouillon`, `planifie`, `envoye`, `en_cours`, `publie`, `echoue`, `annule`), `version`, `pr`,
 `sha`, `heure` (Paris, avec décalage) et `heure_utc`, liaison, verrou d'envoi, exécution GitHub, étape, raison, compte rendu ; index uniques partiels :
-une seule vraie sortie en attente, un seul brouillon ; migration `005_publications_jeu_liaison.sql` (lot publication-jeu-2) : `liaison_etat`
+une seule vraie sortie en attente, un seul brouillon ; migration `006_reveils.sql` (lot publication-jeu-4) : table `reveils` (minute visée, nom, date) ;
+migration `005_publications_jeu_liaison.sql` (lot publication-jeu-2) : `liaison_etat`
 (alignee, decalee_proche, decalee_envoyee, perdue, perdue_envoyee) et `site_protection` (retire, garde, sans_objet, trop_tard, echec).
 **`publications_jeu_evenements`** : journal de chaque demande.
 
@@ -246,9 +248,16 @@ d'environnement (version `latest`, lue au démarrage de chaque instance). Seul l
 
 Variables **non secrètes** : `NODE_ENV=production`, `VERSION_SERVEUR` (commit déployé), `PORT` (fourni par Cloud Run) ; facultatives,
 avec valeur par défaut : `GITHUB_DEPOT` (`Nowyyy/Z-Survival-Website`), `GITHUB_BRANCHE` (`main`), `GITHUB_API` (tests seulement) ; lot publication-jeu : `GITHUB_DEPOT_JEU`
-(`Nowyyy/Z-Survival`), `TACHE_AUDIENCE` (adresse du service) et `TACHE_COMPTE` (`planificateur-site@…`), posées par `installer-gcp.sh --publication-jeu`.
-**Tâche Cloud Scheduler** `publication-jeu` (europe-west3, chaque minute, sans nouvel essai, gratuite : 3 tâches offertes par compte de facturation) :
-seule tâche planifiée du serveur ; compte `planificateur-site` sans aucun rôle (il signe l'appel, le serveur vérifie le jeton).
+(`Nowyyy/Z-Survival`), `TACHE_AUDIENCE` (adresse du service), `TACHE_COMPTE` (`planificateur-site@…`) et `FILE_REVEILS` (lot publication-jeu-4 :
+`projects/z-survival-website/locations/europe-west3/queues/publication-jeu`), posées par `installer-gcp.sh --publication-jeu` ; hors production seulement
+(banc) : `REVEILS_API`, `METADONNEES_URL`, `TACHE_CLES_URL`.
+**Réveils ponctuels** (lot publication-jeu-4, `serveur/src/reveils.js`) : file Cloud Tasks `publication-jeu` (europe-west3, sinon europe-west1 ; 3 essais
+par réveil). **Aucun réveil quand rien n'est planifié** ; sortie planifiée → un réveil à H − 30 (et une veille par jour si c'est à plus de 24 h) ; demande
+envoyée ou en cours, essai, envoi incertain, site à retenir → un réveil par minute jusqu'à la fin ; recalcul après chaque action de la rubrique Jeu, chaque
+réglage de l'accueil et à la fin de chaque réveil. Nom de tâche fixé par la minute visée (deux demandes → une tâche) ; jamais de suppression (un réveil
+devenu inutile ne fait rien). Le serveur lit son jeton d'accès sur le serveur de métadonnées de Google et n'a que le droit d'ajouter des tâches à cette
+file (`roles/cloudtasks.enqueuer` sur la file, `roles/iam.serviceAccountUser` sur `planificateur-site`, qui n'a aucun rôle). Environ 30 à 50 appels
+par sortie (1 million d'opérations Cloud Tasks gratuites par mois). L'ancienne tâche Cloud Scheduler (un appel par minute) est supprimée par le script.
 
 **Jeton GitHub des images** : rangé par `installer-gcp.sh --jeton-github` (ou à la question 6d du passage complet), qui donne au
 compte `serveur-site` la lecture de ce secret et l'ajoute au service (`gcloud run services update --update-secrets`). Le workflow
