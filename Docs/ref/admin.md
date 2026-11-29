@@ -246,6 +246,22 @@ seule est montrée au public ; vous choisissez laquelle, quand vous voulez. **Me
   déjà ouverte change de version au prochain chargement ; les vidéos de toutes les versions sont publiées, donc lisibles par qui connaît
   leur adresse ; l'image de l'aperçu de partage (section 10) reste celle de l'accueil d'origine.
 
+## 13. Jeu : publication du jeu planifiée (lot publication-jeu)
+**Menu → Jeu** planifie la sortie d'une nouvelle version du jeu pour qu'elle tombe à la même minute qu'une publication programmée du site
+(aujourd'hui : le changement programmé de l'accueil, section 12). Fiche complète : [`Docs/ref/publication-jeu.md`](publication-jeu.md).
+1. Quand l'agent du jeu dit « PRÊT À PLANIFIER », saisir la **version** (`v0.9`) et le **numéro de Pull Request**, puis **Lire la Pull
+   Request** : le hash de tête se pré-remplit ; vérifier qu'il est identique à celui donné par l'agent.
+2. **Liée à** : choisir le changement programmé de l'accueil, dont l'heure est reprise (ou, dans **Accueil**, « Reprendre l'heure de la
+   sortie du jeu »). La date et l'heure sont **à l'heure de Paris** ; l'heure UTC et l'heure d'envoi au jeu (30 minutes avant) s'affichent.
+3. **Essai à blanc** : envoyé tout de suite, rien n'est publié ; le résultat et le compte rendu du mécanisme s'affichent dans « Essais à blanc ».
+4. **Planifier la sortie…** : un récapitulatif (version, Pull Request, hash, heures de Paris et UTC, liaison) demande confirmation. Au moins
+   40 minutes à l'avance ; une seule sortie planifiée à la fois. Ensuite, rien à faire : le serveur envoie la demande au jeu à H − 30 min,
+   le jeu change à l'heure dite ; l'état (Planifié, Envoyé, En cours, Publié, Échoué avec l'étape et la raison, Annulé) se met à jour seul.
+5. **Annuler** : avant l'envoi, la planification est retirée ; après l'envoi et avant l'heure, le mécanisme du jeu est arrêté.
+- « **Jeton absent** » : le jeton GitHub du jeu n'est pas encore rangé (création et rangement : fiche, « Jeton du jeu et tâche planifiée »).
+- Alerte « elle est maintenant programmée … » sur la sortie planifiée : l'accueil a été reprogrammé ailleurs ; reprogrammer l'un ou l'autre.
+- Repli : GitHub → `Nowyyy/Z-Survival` → Actions → « Publication » → « Run workflow ».
+
 ## Annonce Discord (lot 3c)
 Chaque article publié pour la première fois est annoncé dans un salon de votre serveur Discord, par un **webhook** (une adresse
 secrète qui permet d'écrire dans ce salon, et seulement dans lui). Comme le jeton GitHub, elle est rangée dans Google Secret Manager,
@@ -290,4 +306,5 @@ serveur. Il ne touche à rien d'autre.
 - Jeton de connexion dans `sessionStorage` (onglet seulement), envoyé dans `Authorization: Bearer` ; fin comptée sur l'horloge de
   l'appareil (durée du jeton), pour qu'une horloge de téléphone décalée ne fausse pas l'expiration.
 - Vérification de bout en bout : `node outils/admin/verifier-actus.mjs` (serveur local sur SQLite, API GitHub simulée) ; menu « Accueil »
-  (lot 5b) : `node outils/admin/verifier-accueil-admin.mjs`.
+  (lot 5b) : `node outils/admin/verifier-accueil-admin.mjs` ; menu « Jeu » (lot publication-jeu, double local du mécanisme du jeu) :
+  `node outils/admin/verifier-publication-jeu.mjs`.

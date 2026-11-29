@@ -71,6 +71,12 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   programmée (version visée, date ISO 8601 à l'heure de Paris avec son décalage) ; même jeton et même principe que le bandeau (commit
   « Z-Survival admin », 409 si le fichier a changé) ; date passée ou invalide et version inconnue refusées. C'est le navigateur du visiteur
   qui applique une bascule dont l'heure est passée.
+- Publication du jeu (lot publication-jeu, `serveur/src/publication-jeu.js`, fiche `Docs/ref/publication-jeu.md`) : l'admin planifie la sortie d'une
+  version du jeu (`Nowyyy/Z-Survival`, mécanisme « Publication ») liée à une publication programmée du site ; demandes dans Turso (migration 004) ;
+  envoi `repository_dispatch` à H − 30 min **une seule fois** (verrou SQL) par la seule tâche **Cloud Scheduler** `publication-jeu` (chaque minute,
+  jeton OIDC du compte `planificateur-site` vérifié par `serveur/src/oidc.js`, jamais d'adresse ouverte) ; jeton `GITHUB_JETON_JEU` (secret facultatif,
+  `installer-gcp.sh --publication-jeu`) ; **pendant un lot, aucun appel au dépôt du jeu autre qu'un essai à blanc** ; tests sur le double
+  `serveur/tests/jeu-simule.js` (aussi branché dans `outils/admin/banc.mjs`).
 - Connexion admin sans cookie (domaines différents) : jeton signé dans `Authorization: Bearer`. Migrations versionnées
   dans `serveur/migrations/` (nouveau fichier `NNN_…sql`, jamais modifier une migration déployée).
 
@@ -91,13 +97,13 @@ Adresse du site : **https://zsurvival-game.com/** (sans `www`, qui y redirige ; 
   Pied de page : © No Way Studio, licences des polices, contact `contact@zsurvival-game.com` (lien mailto).
 - `main.html` : ancienne page principale, simple redirection vers `./#news` (garde l'ancre).
 - `admin/` (lot 3b) : page d'administration des actualités (noindex, non reliée au site, français seulement, CSP stricte),
-  mode d'emploi `Docs/ref/admin.md` ; **menu des catégories**, seule navigation, sur tous les écrans après la connexion : **Articles, Accueil,
+  mode d'emploi `Docs/ref/admin.md` ; **menu des catégories**, seule navigation, sur tous les écrans après la connexion : **Articles, Accueil, Jeu,
   Bandeau, Armes, À propos, Partage** (rangée collée en haut sur téléphone et tablette, colonne fixe à gauche sur ordinateur ; `<nav id="menu">`,
   `outils/admin/verifier-retour.mjs`) : page « À propos », bandeau d'alerte (lot 3d), aperçu de partage (lot 3f),
   armes (lot 6a : affichée ou « ? », descriptions FR / EN, statistiques et leur affichage), accueil (lot 5b : une fiche par version de la table,
   vidéos, aperçu sur cet appareil, version montrée tout de suite ou programmée, retour à une ancienne). **Sur ordinateur (1100 px et plus)**,
   l'admin occupe toute la largeur (colonnes, grilles, aperçu en direct de l'article ; bloc `@media (min-width: 1100px)` en fin de
-  `admin/admin.css`, vérifié par `outils/admin/verifier-ordinateur.mjs`).
+  `admin/admin.css`, vérifié par `outils/admin/verifier-ordinateur.mjs`) ; **Jeu** (lot publication-jeu) : publication du jeu planifiée.
 - `css/`, `js/` : styles et scripts ; `js/site.js` : script de la page (molette prise en main sur ordinateur : une section par geste, dans le sens de la molette) ; `js/textes.js` : tous les textes
   (blocs `fr` et `en`, mêmes clés) ; `js/i18n.js` : langue (priorité : `?lang=`, puis choix gardé du globe, puis langue du navigateur :
   français pour les visiteurs francophones, anglais pour les autres ; aucune géolocalisation) ;
