@@ -9,6 +9,16 @@ Sur chaque écran (article, page « À propos », bandeau, aperçu de partage, a
 haut de l'écran**, sous la barre « Administration », même quand on fait défiler une longue page (vérification :
 `node outils/admin/verifier-retour.mjs`).
 
+**Sur ordinateur** (écran de 1100 px de large ou plus), l'admin occupe toute la largeur de l'écran ; sur téléphone et tablette, rien ne
+change :
+- **Articles** : « Pages du site » dans une colonne à gauche, toujours visible ; les articles en grille à droite.
+- **Article** : le texte à gauche (grand champ), l'image et la publication dessous, côte à côte ; à droite, un **aperçu en direct** de la
+  carte et de l'article tels que sur le site, qui suit la frappe et l'onglet Français / English (le bouton « Aperçu » reste disponible).
+- **Page « À propos »** : bloc du jeu et bloc du studio côte à côte.
+- **Bandeau d'alerte** : les messages en grille. **Aperçu de partage** : le formulaire et l'aperçu côte à côte.
+- **Armes** : menu des chapitres à gauche, armes en grille (deux ou trois colonnes selon la largeur).
+- **Accueil** : ce que voit le public, l'aperçu sur cet appareil et la programmation à gauche ; les versions en grille à droite.
+
 ---
 
 ## 1. Se connecter
@@ -263,6 +273,8 @@ serveur. Il ne touche à rien d'autre.
   du salon dans Discord.
 
 ## Pour le développeur
+- Mise en page ordinateur : bloc `@media (min-width: 1100px)` en fin de `admin/admin.css` (seul endroit ; en dessous, rien ne change) ;
+  aperçu en direct de l'éditeur : `planifierDirect()` dans `admin/admin.js`. Vérification : `node outils/admin/verifier-ordinateur.mjs`.
 - Fichiers : `admin/index.html`, `admin/admin.js`, `admin/admin.css` ; partagés avec le site : `js/config.js` (adresse du
   serveur), `js/markdown.js` (Markdown sûr), `js/article.js` (carte et article), `css/actualites.css`, `js/textes.js` (`news.*`).
 - Sécurité de la page : `Content-Security-Policy` stricte en tête de `admin/index.html` (scripts et styles du site seulement,
