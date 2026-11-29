@@ -1,6 +1,6 @@
 // Réveils ponctuels du serveur (lot publication-jeu-4) : au lieu d'une tâche Cloud Scheduler qui appelait le serveur chaque minute, le serveur
 // programme lui-même, dans une file Cloud Tasks, l'appel de sa route POST /api/tache/publication-jeu (jeton OIDC du compte planificateur-site,
-// vérifié par oidc.js comme avant) seulement quand il y a quelque chose à faire (calcul : prochainReveil() de publication-jeu.js).
+// vérifié par oidc.js comme avant) seulement quand il y a quelque chose à faire (calcul : reveilsNecessaires() de publication-jeu.js).
 // - Accès à Cloud Tasks : API REST, jeton d'accès du compte du service (serveur-site) lu sur le serveur de métadonnées de Google (aucune clé,
 //   aucune dépendance) ; le serveur n'a que le droit d'AJOUTER des tâches à cette file (jamais d'en supprimer : un réveil devenu inutile s'exécute
 //   et ne fait rien, le passage de la tâche étant idempotent).

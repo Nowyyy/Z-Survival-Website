@@ -12,7 +12,7 @@
 const MOTIF_HEURE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/;
 
 export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () => Date.now(), avance = 'manuel', prs = {} } = {}) {
-  const etat = { envois: [], runs: [], commentaires: [], annulations: [], ci: [], panne: 0, coupure: 0, perte: 0, recus: new Set(), appels: [], prs };
+  const etat = { envois: [], runs: [], commentaires: [], annulations: [], ci: [], panne: 0, coupure: 0, perte: 0, figer: false, compteRenduEnRetard: false, recus: new Set(), appels: [], prs };
   let prochainRun = 9000;
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const json = (corps, status = 200) => Response.json(corps, { status });
@@ -29,10 +29,11 @@ export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () 
       ? (run.essai ? `Essai à blanc ${run.version} (${run.demande}) : tout est prêt, rien n'a été publié. Heure ${run.heure} : ${run.heureAcceptee ? 'acceptée' : 'refusée'} au vrai déclenchement.`
         : `Version ${run.version} publiée (${run.demande}).`)
       : conclusion === 'cancelled' ? `Publication ${run.version} annulée (${run.demande}).` : `Publication ${run.version} échouée (${run.demande}) : ${etapeEnEchec}.`;
-    commenter(run, texte);
+    if (!etat.compteRenduEnRetard) commenter(run, texte); // compteRenduEnRetard : le commentaire arrive après la fin de l'exécution
+    else etat.compteRenduAttendu = { run, texte };
   }
   function avancer(run) {
-    if (avance !== 'auto' || run.status === 'completed') return;
+    if (avance !== 'auto' || run.status === 'completed' || etat.figer) return; // figer : exécution qui ne finit pas (suivi lent)
     const t = maintenant();
     if (run.essai) {
       if (t - run.cree >= 1500) run.status = 'in_progress';
@@ -139,6 +140,8 @@ export function jeuSimule({ jeton, depot = 'Nowyyy/Z-Survival', maintenant = () 
 
   /** Commentaire posé sur une PR par un compte d'association donnée (OWNER, COLLABORATOR, NONE…). */
   etat.commenter = (pr, body, association = 'OWNER') => { etat.commentaires.push({ pr, body, association, created_at: iso(maintenant()) }); };
+  /** Poste le compte rendu retenu (compteRenduEnRetard). */
+  etat.posterCompteRendu = () => { if (etat.compteRenduAttendu) { commenter(etat.compteRenduAttendu.run, etat.compteRenduAttendu.texte); etat.compteRenduAttendu = null; } };
   etat.terminer = (conclusion = 'success', etape = null) => { const r = etat.runs.at(-1); terminer(r, conclusion, etape); };
   etat.demarrer = () => { etat.runs.at(-1).status = 'in_progress'; };
   return etat;

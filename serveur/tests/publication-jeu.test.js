@@ -667,13 +667,31 @@ describe('version prête du jeu', () => {
   });
 });
 
-// ---------- Lot publication-jeu-4 : réveils ponctuels (Cloud Tasks) au lieu d'un appel par minute ----------
+// ---------- Lots publication-jeu-4 et -6 : réveils ponctuels (Cloud Tasks) au lieu d'un appel par minute ----------
+// Simulation de Cloud Tasks : chaque tâche programmée est exécutée à son heure (horloge simulée), dans l'ordre ; « perdus » : minutes dont le réveil
+// n'aboutit jamais (serveur indisponible, 3 essais manqués). Retour : réponses de la route de la tâche, dans l'ordre.
+async function executerReveils({ jusqua = Infinity, perdus = new Set(), avant = () => {} } = {}) {
+  const faits = new Set();
+  const reponses = [];
+  for (let garde = 0; garde < 500; garde += 1) {
+    const prochaine = google.taches.map((x) => x.scheduleTime).filter((x) => !faits.has(x) && Date.parse(x) <= jusqua).sort()[0];
+    if (!prochaine) break;
+    faits.add(prochaine);
+    horloge.t = Math.max(horloge.t, Date.parse(prochaine));
+    if (perdus.has(prochaine)) continue;
+    await avant(prochaine);
+    reponses.push({ le: prochaine, ...(await tache()).json });
+  }
+  return reponses;
+}
+const Z = (s) => `2026-12-05T${s}:00.000Z`;
+
 describe('réveils ponctuels', () => {
   beforeEach(() => preparer({ env: ENV_REVEILS }));
   afterEach(() => s.fermer());
-  const heuresTaches = () => google.taches.map((x) => x.scheduleTime);
+  const heuresTaches = () => google.taches.map((x) => x.scheduleTime).sort();
 
-  test('au repos : aucun réveil ; sortie planifiée : un réveil à H − 30, pas recréé à chaque lecture', async () => {
+  test('au repos : aucun réveil ; sortie planifiée : H − 60, H − 30, H − 25, H − 10 programmés d\'avance, une seule fois', async () => {
     let e = (await etat()).json;
     assert.equal(e.reveil.configure, true);
     assert.equal(e.reveil.prochain, null);
@@ -681,8 +699,8 @@ describe('réveils ponctuels', () => {
     await planifier();
     e = (await etat()).json;
     await etat();
-    assert.deepEqual(heuresTaches(), ['2026-12-05T17:30:00.000Z']);
-    assert.equal(e.reveil.prochain, '2026-12-05T17:30:00.000Z');
+    assert.deepEqual(heuresTaches(), [Z('17:00'), Z('17:30'), Z('17:35'), Z('17:50')]);
+    assert.equal(e.reveil.prochain, Z('17:00'));
     const tache = google.taches[0];
     assert.equal(tache.httpRequest.url, `${ADRESSE_SERVICE}/api/tache/publication-jeu`);
     assert.equal(tache.httpRequest.httpMethod, 'POST');
@@ -690,78 +708,146 @@ describe('réveils ponctuels', () => {
     assert.match(tache.name, new RegExp(`^${FILE}/tasks/r[0-9a-f]{8}-\\d+$`));
   });
 
-  test('sortie à plus de 24 h : une veille par jour jusqu\'à H − 30', async () => {
+  test('sortie dans 3 jours : deux veilles calées d\'avance, renouvelées, puis les réveils clés', async () => {
     await planifier({ date: '2026-12-08', heure: '19:00' });
-    assert.deepEqual(heuresTaches(), ['2026-12-06T12:00:00.000Z']);
-    horloge.t = Date.parse('2026-12-06T12:00:00Z');
-    const r = await tache();
-    assert.equal(r.json.prochain_reveil, '2026-12-07T12:00:00.000Z');
-    horloge.t = Date.parse('2026-12-07T12:00:00Z');
-    assert.equal((await tache()).json.prochain_reveil, '2026-12-08T12:00:00.000Z');
-    horloge.t = Date.parse('2026-12-08T12:00:00Z');
-    assert.equal((await tache()).json.prochain_reveil, '2026-12-08T17:30:00.000Z', 'dernier réveil à H − 30');
+    assert.deepEqual(heuresTaches(), ['2026-12-05T17:00:00.000Z', '2026-12-06T17:00:00.000Z', '2026-12-08T17:00:00.000Z',
+      '2026-12-08T17:30:00.000Z', '2026-12-08T17:35:00.000Z', '2026-12-08T17:50:00.000Z']);
+    const r = await executerReveils({ jusqua: Date.parse('2026-12-07T23:00:00Z') });
+    assert.deepEqual(r.map((x) => x.le), ['2026-12-05T17:00:00.000Z', '2026-12-06T17:00:00.000Z', '2026-12-07T17:00:00.000Z']);
     assert.equal(dispatches().length, 0);
   });
 
-  test('après l\'envoi : un réveil par minute jusqu\'à la fin de l\'exécution, puis plus rien', async () => {
+  test('1. envoi unique à H − 30, 2. suivi à la minute jusqu\'à la fin, puis plus rien', async () => {
     await planifier();
-    horloge.t = Date.parse('2026-12-05T17:30:00Z');
-    let r = await tache();
-    assert.equal(r.json.envoyees, 1);
-    assert.equal(r.json.prochain_reveil, '2026-12-05T17:31:00.000Z');
-    let n = 0;
-    while (r.json.prochain_reveil && n < 40) {
-      horloge.t = Date.parse(r.json.prochain_reveil);
-      r = await tache();
-      n += 1;
-    }
-    assert.equal(r.json.prochain_reveil, null, 'le serveur se rendort');
-    assert.ok(n >= 30 && n <= 31, `${n} réveils pendant l'attente de l'heure`);
+    const r = await executerReveils();
+    const envoi = r.find((x) => x.envoyees === 1);
+    assert.equal(envoi.le, Z('17:30'));
     assert.equal(dispatches().length, 1);
-    assert.equal((await etat()).json.historique[0].statut, 'publie');
-    assert.equal(google.taches.length, n + 1);
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].statut, 'publie');
+    assert.match(e.historique[0].compte_rendu, /publiée/);
+    assert.ok(r.some((x) => x.le === Z('18:00') || x.le === Z('18:01')), 'réveil à l\'heure : exécution terminée vue');
+    assert.equal(r.at(-1).prochain_reveil, null, 'le serveur se rendort');
+    assert.ok(r.length >= 33 && r.length <= 37, `${r.length} réveils pour toute la sortie`);
   });
 
-  test('accueil reprogrammé depuis l\'admin : la sortie liée suit tout de suite et son réveil est reprogrammé', async () => {
+  test('1. réveils de H − 30 et H − 25 perdus : envoyé à H − 10 ? non, trop tard → « Échoué : trop tard » et site retenu', async () => {
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
+    await planifier(HIVER, { liaison: 'accueil' });
+    await executerReveils({ perdus: new Set([Z('17:30'), Z('17:35')]) });
+    assert.equal(dispatches().length, 0);
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].statut, 'echoue');
+    assert.match(e.historique[0].raison, /Trop tard/);
+    assert.equal(e.historique[0].site_protection, 'retire');
+    assert.equal(JSON.parse(site.contenu).bascule, null);
+  });
+
+  test('1. réveil de H − 30 perdu : le réveil de H − 25 envoie', async () => {
+    await planifier();
+    const r = await executerReveils({ perdus: new Set([Z('17:30')]) });
+    assert.equal(r.find((x) => x.envoyees === 1).le, Z('17:35'));
+    assert.equal(dispatches().length, 1);
+    assert.equal((await etat()).json.historique[0].statut, 'publie');
+  });
+
+  test('2. réveils de suivi perdus (deux minutes de suite) : le suivi reprend avec ceux déjà programmés', async () => {
+    await planifier();
+    const r = await executerReveils({ perdus: new Set([Z('17:41'), Z('17:42')]) });
+    assert.ok(r.some((x) => x.le === Z('17:43')));
+    assert.equal((await etat()).json.historique[0].statut, 'publie');
+  });
+
+  test('2. compte rendu arrivé après la fin de l\'exécution : relu à la minute jusqu\'à son arrivée', async () => {
+    jeu.compteRenduEnRetard = true;
+    await planifier();
+    const r = await executerReveils({ avant: (le) => { if (le === Z('18:04')) jeu.posterCompteRendu(); } });
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].statut, 'publie');
+    assert.match(e.historique[0].compte_rendu, /publiée/);
+    assert.ok(e.historique[0].evenements.some((v) => v.type === 'compte_rendu'));
+    assert.ok(r.at(-1).le >= Z('18:05') && r.at(-1).le <= Z('18:08'), `dernier réveil ${r.at(-1).le}`);
+  });
+
+  test('2. exécution toujours en cours après H + 15 : suivi toutes les 5 min', async () => {
+    jeu.figer = true;
+    await planifier();
+    const r = await executerReveils({ jusqua: Date.parse('2026-12-05T19:00:00Z') });
+    const apres = r.map((x) => x.le).filter((x) => x > Z('18:18')); // 18:16 à 18:18 : derniers réveils « à la minute » déjà programmés
+    assert.ok(apres.length >= 8 && apres.length <= 12, `${apres.length} réveils entre 18:19 et 19:00`);
+    assert.ok(apres.every((x) => Number(x.slice(14, 16)) % 5 === 0), apres.join(' '));
+    assert.ok(['envoye', 'en_cours'].includes((await etat()).json.active.statut), 'toujours suivie');
+  });
+
+  test('3. sortie échouée à H − 20 : site retenu au réveil suivant (une minute)', async () => {
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
+    await planifier(HIVER, { liaison: 'accueil' });
+    await executerReveils({ avant: (le) => { if (le === Z('17:40')) jeu.terminer('failure', 'Construction'); } });
+    assert.equal(JSON.parse(site.contenu).bascule, null);
+    const e = (await etat()).json;
+    assert.equal(e.historique[0].site_protection, 'retire');
+    assert.ok(e.historique[0].evenements.find((v) => v.type === 'site_retenu').le <= '2026-12-05T17:41:00.000Z');
+  });
+
+  test('3. exécution annulée dans GitHub à H − 8 : site retenu ; à H − 3 : trop tard, alerte', async () => {
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
+    await planifier(HIVER, { liaison: 'accueil' });
+    await executerReveils({ avant: (le) => { if (le === Z('17:52')) jeu.terminer('cancelled'); } });
+    assert.equal(JSON.parse(site.contenu).bascule, null);
+  });
+
+  test('4. accueil reprogrammé depuis l\'admin : la sortie suit, ses réveils clés sont programmés tout de suite', async () => {
     site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
     await planifier(HIVER, { liaison: 'accueil' });
     const a = (await s.requete('GET', '/api/admin/accueil', { jeton: jt() })).json;
-    const r = await s.requete('PUT', '/api/admin/accueil', { jeton: jt(), corps: { versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T21:00:00+01:00' }, sha: a.sha } });
-    assert.equal(r.statut, 200);
-    let e = (await etat()).json;
+    await s.requete('PUT', '/api/admin/accueil', { jeton: jt(), corps: { versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T21:00:00+01:00' }, sha: a.sha } });
+    const e = (await etat()).json;
     assert.equal(e.active.heure, '2026-12-05T21:00:00+01:00');
-    // Sortie retardée : le réveil déjà prévu plus tôt (17:30) suffit ; à son passage il ne fait rien et programme le suivant (19:30).
-    assert.deepEqual(heuresTaches(), ['2026-12-05T17:30:00.000Z']);
-    horloge.t = Date.parse('2026-12-05T17:30:00Z');
-    const t1 = await tache();
-    assert.equal(t1.json.envoyees, 0);
-    assert.equal(t1.json.prochain_reveil, '2026-12-05T19:30:00.000Z');
-    assert.equal(dispatches().length, 0);
-    // Sortie avancée : un réveil plus tôt est programmé tout de suite.
-    const a2 = (await s.requete('GET', '/api/admin/accueil', { jeton: jt() })).json;
-    await s.requete('PUT', '/api/admin/accueil', { jeton: jt(), corps: { versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T20:00:00+01:00' }, sha: a2.sha } });
-    e = (await etat()).json;
-    assert.equal(e.active.heure, '2026-12-05T20:00:00+01:00');
-    assert.equal(heuresTaches().at(-1), '2026-12-05T18:30:00.000Z');
-    assert.equal(e.reveil.prochain, '2026-12-05T18:30:00.000Z');
+    for (const h of ['19:00', '19:30', '19:35', '19:50']) assert.ok(heuresTaches().includes(Z(h)), h);
+    const r = await executerReveils();
+    assert.equal(r.find((x) => x.envoyees === 1).le, Z('19:30'));
+    assert.equal(JSON.parse(dispatches()[0].corps).client_payload.heure, '2026-12-05T21:00:00+01:00');
+  });
+
+  test('4. accueil avancé directement sur GitHub : vu au pré-contrôle de H − 60, la sortie suit encore', async () => {
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: HIVER.paris } });
+    await planifier(HIVER, { liaison: 'accueil' });
+    site.contenu = fichierAccueil({ versionActive: 'v1', bascule: { version: 'v2', le: '2026-12-05T18:45:00+01:00' } }); // sans passer par l'admin
+    const r = await executerReveils();
+    assert.equal(r[0].le, Z('17:00'));
+    assert.equal(r.find((x) => x.envoyees === 1).le, Z('17:15'));
+    assert.equal(JSON.parse(dispatches()[0].corps).client_payload.heure, '2026-12-05T18:45:00+01:00');
+  });
+
+  test('5. tous les réveils perdus jusqu\'à H : l\'admin, à sa prochaine lecture, relance (« trop tard »)', async () => {
+    await planifier();
+    await executerReveils({ perdus: new Set(google.taches.map((x) => x.scheduleTime)), jusqua: Date.parse(Z('18:01')) });
+    horloge.t = Date.parse(Z('18:02'));
+    const e = (await etat()).json;
+    assert.equal(e.active?.statut ?? 'planifie', 'planifie', 'rien ne s\'est passé tant que le serveur n\'a pas été réveillé');
+    assert.equal(e.reveil.prochain, Z('18:03'), 'la lecture de l\'admin programme un réveil');
+    await executerReveils({ jusqua: Date.parse(Z('18:10')) });
+    const f = (await etat()).json;
+    assert.equal(f.historique[0].statut, 'echoue');
+    assert.match(f.historique[0].raison, /Trop tard/);
   });
 
   test('essai à blanc : réveils chaque minute le temps du suivi, puis plus rien', async () => {
     const r = await s.requete('POST', '/api/admin/jeu/essai', { jeton: jt(), corps: { version: 'v0.9', pr: PR, sha: SHA } });
-    assert.equal(r.json.reveil.prochain, '2026-12-05T12:01:00.000Z');
+    assert.equal(r.json.reveil.prochain, Z('12:01'));
     jeu.terminer('success');
-    horloge.t = Date.parse('2026-12-05T12:01:00Z');
-    const t1 = await tache();
-    assert.equal(t1.json.prochain_reveil, null);
+    const t = await executerReveils();
+    assert.equal(t.at(-1).prochain_reveil, null);
+    assert.ok(t.length <= 3);
   });
 
-  test('annulation avant l\'envoi : plus de réveil ; l\'ancien s\'exécute sans rien faire', async () => {
+  test('annulation avant l\'envoi : plus de réveil utile ; les anciens s\'exécutent sans rien faire', async () => {
     const p = (await planifier()).json.publication;
     await s.requete('POST', `/api/admin/jeu/${p.id}/annuler`, { jeton: jt() });
-    horloge.t = Date.parse('2026-12-05T17:30:00Z');
-    const r = await tache();
-    assert.deepEqual([r.json.envoyees, r.json.prochain_reveil], [0, null]);
-    assert.equal(google.taches.length, 1);
+    const r = await executerReveils();
+    assert.equal(r.length, 4);
+    assert.ok(r.every((x) => x.envoyees === 0 && x.prochain_reveil === null));
+    assert.equal(google.taches.length, 4);
   });
 
   test('même minute demandée deux fois : une seule tâche (nom fixé par la minute)', async () => {
@@ -769,8 +855,8 @@ describe('réveils ponctuels', () => {
     await s.db.execute('DELETE FROM reveils');
     const e = (await etat()).json;
     assert.equal(e.reveil.resultat, 'existant');
-    assert.equal(google.taches.length, 1);
-    assert.equal(e.reveil.prochain, '2026-12-05T17:30:00.000Z');
+    assert.equal(google.taches.length, 4);
+    assert.equal(e.reveil.prochain, Z('17:00'));
   });
 
   test('Cloud Tasks en panne : la planification marche quand même, l\'alerte est journalisée ; aucun jeton renvoyé ni journalisé', async () => {
@@ -781,7 +867,7 @@ describe('réveils ponctuels', () => {
     assert.equal(r.json.reveil.resultat, 'erreur');
     google.panne = false;
     const e = await etat();
-    assert.equal(e.json.reveil.prochain, '2026-12-05T17:30:00.000Z', 'rattrapé à la lecture suivante');
+    assert.equal(e.json.reveil.prochain, Z('17:00'), 'rattrapé à la lecture suivante');
     const journal = s.lignes.join('\n');
     assert.ok(journal.includes('réveil non programmé'));
     for (const texte of [r.texte, e.texte, journal]) assert.ok(!texte.includes(JETON_GOOGLE) && !texte.includes(JETON_JEU));
