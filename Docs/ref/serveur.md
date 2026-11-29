@@ -44,6 +44,8 @@ Mode d'emploi pas à pas (installation, lancement en local, tests) : `serveur/LI
 | `serveur/src/journal.js` | journal JSON, valeurs secrètes masquées |
 | `serveur/src/images.js` | images des articles : contrôle, redimensionnement, WebP sans métadonnées, commit par l'API GitHub (lot 3b) |
 | `serveur/src/accueil.js` | version de l'accueil (lot 5b) : `contenus/accueil.json` lu et réécrit par l'API GitHub (v1 / v2, bascule programmée à l'heure de Paris) |
+| `serveur/src/publication-jeu.js` | publication du jeu planifiée (lot publication-jeu, `Docs/ref/publication-jeu.md`) : demandes, envoi unique à H − 30 min, suivi, annulation |
+| `serveur/src/oidc.js` | vérification du jeton OIDC de Google de la tâche Cloud Scheduler `publication-jeu` (sans dépendance) |
 | `serveur/migrations/NNN_nom.sql` | migrations versionnées |
 | `serveur/tests/` | tests (`npm test`, base SQLite en fichier temporaire) |
 | `serveur/Dockerfile` | image du serveur |
@@ -99,6 +101,14 @@ contenu_fr, contenu_en, modifie_le } }` ; `PUT /api/admin/pages/a-propos` avec `
 
 | `GET /api/admin/accueil` | version de l'accueil (lot 5b) : `contenus/accueil.json` lu dans le dépôt → `{ versionActive, bascule: null \| { version, le }, versionAffichee, basculeFaite: null \| { version, le }, versions, illisible, absent, sha, maintenant }` ; `versions` : clés de la table `VERSIONS_ACCUEIL` relues dans `js/accueil-boucle.js` du dépôt (une version ajoutée au site est acceptée dès sa fusion, sans redéployer le serveur ; table illisible : `["v1"]`). Une bascule dont l'heure est passée est vue comme faite (`versionActive` = sa version, `bascule: null`, `basculeFaite` renseigné) : même règle que le site. Fichier absent (`absent: true`, `sha: null`) ou illisible (`illisible: true`) : v1. 503 sans jeton GitHub |
 | `PUT /api/admin/accueil` | avec `{ versionActive, bascule, sha }` : réécrit `contenus/accueil.json` (commit « Z-Survival admin » sur `main`) → même réponse que la lecture, nouvelle empreinte. `versionActive` et `bascule.version` : une des `versions` de la table du site (400 sinon) ; `bascule.le` : date ISO 8601 avec décalage, **à venir** et à un an au plus (400 sinon), réécrite à l'heure de Paris (`2026-12-24T18:00:00+01:00`) ; bascule vers la version déjà active : 400 ; champ inconnu : 400. **409** si le fichier a changé depuis la lecture. 503 sans jeton GitHub |
+
+| `GET /api/admin/jeu` | publication du jeu (lot publication-jeu) : `{ configure, depot, maintenant: { paris, utc }, active, brouillon, essais, historique, site, site_lisible, regles }` ; les demandes envoyées sont relues dans GitHub à chaque lecture ; `configure: false` = jeton du jeu absent (pas d'erreur) ; `site` : publications programmées du site (aujourd'hui la bascule de l'accueil), `active.liaison.alignee` : même minute ou non |
+| `GET /api/admin/jeu/pr/:numero` | Pull Request du jeu : `{ pr: { numero, titre, etat, fusionnee, sha, branche, base, adresse } }` (hash de tête pour pré-remplir) ; 503 « Jeton absent » |
+| `POST /api/admin/jeu/planifier` | `{ version, pr, sha, date, heure, liaison: null \| "accueil" }` (heure de Paris) → 201 ; refus : heure passée, à moins de 40 min, à plus d'un an, inexistante ou double au changement d'heure (400) ; déjà une sortie en attente, ou heure différente de la publication liée (409) |
+| `POST /api/admin/jeu/essai` | essai à blanc envoyé tout de suite (`essai: true`), avec l'heure saisie, sinon maintenant + 30 min |
+| `POST /api/admin/jeu/:id/annuler` | avant l'envoi : retirée sans appel à GitHub ; après l'envoi et avant l'heure : exécution annulée ; après l'heure : 409 |
+| `PUT` / `DELETE /api/admin/jeu/brouillon` | brouillon unique de la rubrique |
+| `POST /api/tache/publication-jeu` | **tâche Cloud Scheduler seulement** (chaque minute) : jeton OIDC de Google obligatoire (compte `TACHE_COMPTE`, audience `TACHE_AUDIENCE`), 401 sinon ; envoie ce qui est dû une fois (verrou SQL) et suit les demandes envoyées → `{ configure, envoyees, suivies }` |
 
 - Champs acceptés : `slug`, `statut`, `date_publication`, `titre_fr`, `titre_en`, `contenu_fr`, `contenu_en`, `image`. Un champ inconnu est refusé (400).
 - `slug` : minuscules, chiffres et tirets (`nouvelle-carte`), 120 caractères au plus, unique (409 sinon).
@@ -176,6 +186,11 @@ Dates en texte ISO 8601 UTC, sauf `tentee_le` (millisecondes depuis 1970).
 **`pages`** (migration `002_pages.sql`) : `cle` (clé, ex. `a-propos`), `titre_fr`, `titre_en`, `contenu_fr`, `contenu_en` (Markdown),
 `modifie_le` — textes de pages du site modifiables depuis l'administration ; sans ligne, le site garde ses textes par défaut.
 
+**`publications_jeu`** (migration `004_publications_jeu.sql`, lot publication-jeu) : une ligne par demande (brouillon, essai, vraie sortie) :
+`demande_id` (unique, envoyé au jeu), `essai`, `statut` (`brouillon`, `planifie`, `envoye`, `en_cours`, `publie`, `echoue`, `annule`), `version`, `pr`,
+`sha`, `heure` (Paris, avec décalage) et `heure_utc`, liaison, verrou d'envoi, exécution GitHub, étape, raison, compte rendu ; index uniques partiels :
+une seule vraie sortie en attente, un seul brouillon. **`publications_jeu_evenements`** : journal de chaque demande.
+
 **`migrations`** : `version`, `nom`, `appliquee_le` — suivi des migrations appliquées.
 
 **Migrations** : fichiers `serveur/migrations/NNN_nom.sql` (numérotés sans trou), appliqués dans l'ordre **au démarrage** du serveur.
@@ -223,10 +238,14 @@ d'environnement (version `latest`, lue au démarrage de chaque instance). Seul l
 | `admin-empreinte` | `ADMIN_EMPREINTE` | empreinte PBKDF2 du mot de passe |
 | `cle-session` | `CLE_SESSION` | clé de signature des jetons (32 octets aléatoires, générée par le script) |
 | `github-jeton-images` | `GITHUB_JETON_IMAGES` | **facultatif (lot 3b)** : jeton GitHub « fine-grained », dépôt `Nowyyy/Z-Survival-Website` seulement, permission *Contents* en lecture et écriture, **expire au bout d'un an** |
+| `github-jeton-jeu` | `GITHUB_JETON_JEU` | **facultatif (lot publication-jeu)** : jeton GitHub à grain fin, dépôt `Nowyyy/Z-Survival` seulement (Contents et Actions en lecture et écriture, Pull requests en lecture), rangé par `installer-gcp.sh --publication-jeu` ; sans lui, la rubrique « Jeu » affiche « jeton absent » |
 | `discord-webhook-actus` | `DISCORD_WEBHOOK_ACTUS` | **facultatif (lot 3c)** : adresse du webhook Discord du salon des annonces (`https://discord.com/api/webhooks/…`), rangée par `installer-gcp.sh --discord` ; sans elle, pas d'annonce |
 
 Variables **non secrètes** : `NODE_ENV=production`, `VERSION_SERVEUR` (commit déployé), `PORT` (fourni par Cloud Run) ; facultatives,
-avec valeur par défaut : `GITHUB_DEPOT` (`Nowyyy/Z-Survival-Website`), `GITHUB_BRANCHE` (`main`), `GITHUB_API` (tests seulement).
+avec valeur par défaut : `GITHUB_DEPOT` (`Nowyyy/Z-Survival-Website`), `GITHUB_BRANCHE` (`main`), `GITHUB_API` (tests seulement) ; lot publication-jeu : `GITHUB_DEPOT_JEU`
+(`Nowyyy/Z-Survival`), `TACHE_AUDIENCE` (adresse du service) et `TACHE_COMPTE` (`planificateur-site@…`), posées par `installer-gcp.sh --publication-jeu`.
+**Tâche Cloud Scheduler** `publication-jeu` (europe-west3, chaque minute, sans nouvel essai, gratuite : 3 tâches offertes par compte de facturation) :
+seule tâche planifiée du serveur ; compte `planificateur-site` sans aucun rôle (il signe l'appel, le serveur vérifie le jeton).
 
 **Jeton GitHub des images** : rangé par `installer-gcp.sh --jeton-github` (ou à la question 6d du passage complet), qui donne au
 compte `serveur-site` la lecture de ce secret et l'ajoute au service (`gcloud run services update --update-secrets`). Le workflow
