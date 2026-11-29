@@ -151,16 +151,17 @@ verifier(recap.includes('Version : v0.9') && recap.includes(`n° ${PR}`) && reca
 const active = await page.textContent('#jeu-active');
 verifier(active.includes('Planifié') && active.includes('même minute ✔') && active.includes('Envoi au jeu'), 'sortie planifiée affichée, liée à l’accueil (même minute), envoi prévu');
 verifier(await page.isDisabled('#jeu-planifier'), 'une seule sortie à la fois : « Planifier » désactivé');
-const envoiPrevu = new Date(sortie - 30 * 60 * 1000).toISOString();
-// Un réveil plus tôt (suivi de l'essai) peut encore être prévu : à son passage, le serveur programme celui de H − 30 (attente : 3 min au plus).
-for (let i = 0; i < 180 && !banc.github.reveils.some((x) => x.scheduleTime === envoiPrevu); i += 1) await page.waitForTimeout(1000);
+// Lot publication-jeu-6 : réveils clés programmés d'avance dès la planification (H − 60, H − 30, H − 25, H − 10).
+const iso = (ms) => new Date(ms).toISOString();
+const cles = [60, 30, 25, 10].map((m) => iso(sortie - m * 60 * 1000));
+for (let i = 0; i < 20 && !cles.every((c) => banc.github.reveils.some((x) => x.scheduleTime === c)); i += 1) await page.waitForTimeout(500);
+const signes = cles.map((c) => banc.github.reveils.find((x) => x.scheduleTime === c));
+verifier(signes.every((x) => x && x.httpRequest.url.endsWith('/api/tache/publication-jeu') && x.httpRequest.oidcToken?.serviceAccountEmail?.startsWith('planificateur-site@')),
+  `réveils clés programmés d'avance (H − 60, H − 30, H − 25, H − 10 : ${cles.map((c) => c.slice(11, 16)).join(', ')} UTC), signés par planificateur-site`);
 await page.click('#jeu-actualiser');
-await page.waitForFunction((h) => document.getElementById('jeu-reveil').textContent.includes(`${h} UTC`), envoiPrevu.slice(11, 16), { timeout: 10000 }).catch(() => {});
-const reveilSortie = banc.github.reveils.find((x) => x.scheduleTime === envoiPrevu);
-verifier(reveilSortie?.scheduleTime === envoiPrevu && reveilSortie.httpRequest.url.endsWith('/api/tache/publication-jeu')
-  && reveilSortie.httpRequest.oidcToken?.serviceAccountEmail?.startsWith('planificateur-site@'), `réveil Cloud Tasks programmé à H − 30 (${envoiPrevu}), signé par planificateur-site`);
-verifier((await page.textContent('#jeu-reveil')).includes(`Prochain réveil du serveur : le ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(sortie - 30 * 60 * 1000)}`)
-  && (await page.textContent('#jeu-reveil')).includes(`${envoiPrevu.slice(11, 16)} UTC`), 'admin : prochain réveil du serveur affiché (heure de Paris et UTC)');
+await page.waitForFunction((h) => document.getElementById('jeu-reveil').textContent.includes(`${h} UTC`), cles[0].slice(11, 16), { timeout: 10000 }).catch(() => {});
+verifier((await page.textContent('#jeu-reveil')).includes(`Prochain réveil du serveur : le ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(sortie - 60 * 60 * 1000)}`)
+  && (await page.textContent('#jeu-reveil')).includes(`${cles[0].slice(11, 16)} UTC`), 'admin : prochain réveil du serveur affiché (pré-contrôle de H − 60, heure de Paris et UTC)');
 const deux = await banc.api('POST', '/api/admin/jeu/planifier', { jeton, corps: { version: 'v1.0', pr: PR, sha: SHA, date: isoSortie.slice(0, 10), heure: isoSortie.slice(11, 16) } });
 verifier(deux.statut === 409, 'deuxième planification refusée (409)');
 const passee = await banc.api('POST', '/api/admin/jeu/planifier', { jeton, corps: { version: 'v1.0', pr: PR, sha: SHA, date: '2020-01-01', heure: '19:00' } });
