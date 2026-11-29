@@ -12,23 +12,23 @@ Depuis l'admin (**Menu → Jeu**), planifier la sortie d'une version du jeu (dé
 - **Suivi** : exécution `Publication <version> <id>` dans `…/actions/runs?event=repository_dispatch` (puis `workflow_dispatch`), étapes `…/runs/{id}/jobs`,
   compte rendu = commentaire du mécanisme sur la PR, qui cite l'`id` (confirmé par le jeu). **Annulation** : `POST …/actions/runs/{id}/cancel`.
 
-## Jeton du jeu et tâche planifiée (le propriétaire, une fois ; jamais dans le dépôt, le navigateur ni les journaux)
+## Jeton du jeu et réveils du serveur (le propriétaire, une fois ; jamais dans le dépôt, le navigateur ni les journaux)
 1. GitHub → photo → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
 2. **Token name** `Z-Survival publication` ; **Expiration** au choix ; **Repository access** : *Only select repositories* → **Nowyyy/Z-Survival** seulement.
 3. **Repository permissions** : **Contents** *Read and write*, **Actions** *Read and write*, **Pull requests** *Read-only* (**Metadata** : automatique). **Generate token**, copier `github_pat_…`.
 4. Console Google Cloud, projet `z-survival-website` → Cloud Shell (**>_**) → coller cette ligne, Entrée, puis coller le jeton (rien ne s'affiche : normal) :
    `bash <(curl -fsSL https://raw.githubusercontent.com/Nowyyy/Z-Survival-Website/main/serveur/deploiement/installer-gcp.sh) --publication-jeu`
-5. Le script vérifie le jeton (dépôt et exécutions lisibles), le range dans **Secret Manager** (`github-jeton-jeu`, europe-west3), donne au seul compte
-   `serveur-site` le droit de le lire, le passe au serveur (`GITHUB_JETON_JEU`, avec `TACHE_AUDIENCE` et `TACHE_COMPTE`), crée le compte `planificateur-site`
-   (aucun rôle) et la tâche **Cloud Scheduler** `publication-jeu` (europe-west3, chaque minute, `POST …/api/tache/publication-jeu`, jeton OIDC de ce compte,
-   sans nouvel essai), puis la déclenche une fois pour vérifier. Relançable ; même ligne pour un nouveau jeton (expiration).
+5. Le script vérifie le jeton, le range dans **Secret Manager** (`github-jeton-jeu`), donne au seul compte `serveur-site` le droit de le lire, crée la file
+   **Cloud Tasks** `publication-jeu` (europe-west3, sinon europe-west1) et le compte `planificateur-site` (aucun rôle), donne à `serveur-site` seulement le droit
+   d'ajouter des réveils à cette file, passe au serveur le jeton et la file, **supprime l'ancienne tâche Cloud Scheduler** (un appel par minute) et essaie un
+   réveil. Relançable ; même ligne pour un nouveau jeton. Déjà lancée avant le lot publication-jeu-4 : **la recoller une fois** (Entrée garde le jeton).
 
 ## Déclenchement et précision
 - **Site** : la bascule programmée de l'accueil (`contenus/accueil.json`) est appliquée par le navigateur du visiteur à l'ouverture de la page : à la seconde
   près pour toute page ouverte après l'heure, si elle est programmée ≥ 15 min avant (republication 20 à 45 s). Seule programmation du site.
-- **Jeu** : Cloud Run s'endort (0 instance, processeur facturé pendant les requêtes) : la tâche Cloud Scheduler le réveille chaque minute ; le serveur vérifie
-  le jeton OIDC (clés de Google, audience = adresse du service, compte `planificateur-site`), envoie à la première minute ≥ H − 30 **une seule fois**
-  (verrou SQL), « trop tard » après H − 11, puis suit l'exécution. Le mécanisme du jeu fait la bascule à l'heure dite.
+- **Jeu** (lot publication-jeu-4) : le serveur dort ; il se programme des **réveils Cloud Tasks seulement quand il le faut** : aucun au repos, un à H − 30
+  (plus une veille par jour si c'est à plus de 24 h), puis un par minute tant qu'une demande est en route (~30 à 50 appels par sortie). Il vérifie le jeton OIDC
+  du réveil (compte `planificateur-site`), envoie **une seule fois** (verrou SQL), « trop tard » après H − 11, suit l'exécution ; le jeu bascule à l'heure dite.
 - **Liaison automatique** (lot publication-jeu-2, à chaque passage) : accueil reprogrammé → la sortie pas encore envoyée prend sa nouvelle heure (si ≥ 40 min) ;
   programmation retirée, heure trop proche ou demande déjà partie → **alerte seulement**. Sortie liée échouée (ou annulée dans GitHub) ≥ 5 min avant l'heure →
   la programmation de l'accueil est **retirée** (le site ne change pas) ; plus tard : alerte « il changera quand même ».

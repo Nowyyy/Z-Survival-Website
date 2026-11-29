@@ -157,6 +157,10 @@ Dépôt : `Nowyyy/Z-Survival-Website` · Bilans détaillés : un fichier par lot
 - « Récupérer la version prête » cherche la PR de l'instantané figé `publication/v0.N` → `main` (repli `dev` → `main`), exige « Tests » réussi et « Pages »
   réussi s'il existe (sinon « non vérifié sur l'instantané »). Bilan : `Docs/lots/lot-publication-jeu-3.md`.
 
+## Lot publication-jeu-4 — Réveils ponctuels (Cloud Tasks)
+- Plus d'appel au serveur chaque minute : le serveur se programme des réveils Cloud Tasks seulement quand une sortie ou un essai est en route (aucun au
+  repos, ~30 à 50 par sortie). L'admin affiche le prochain réveil. Geste : recoller `installer-gcp.sh --publication-jeu`. Bilan : `Docs/lots/lot-publication-jeu-4.md`.
+
 ## Scène de l'accueil : retours 11 à 19 (PR #55, #57, #62, #63, #66, #68 à #70, #73)
 - Zombie corrigé (épaules, bras qui griffe, bouche qui s'ouvre quand il tend le bras), **personnage 2 en militaire**, zombie tourné vers le
   personnage 1.
