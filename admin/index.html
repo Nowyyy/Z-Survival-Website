@@ -268,8 +268,10 @@
         </div>
       </div>
 
-      <h2 class="admin-sous-titre admin-accueil-titre-versions">Versions</h2>
-      <ol class="admin-accueil-versions" id="accueil-versions"></ol>
+      <div class="admin-accueil-bloc-versions">
+        <h2 class="admin-sous-titre admin-accueil-titre-versions">Versions</h2>
+        <ol class="admin-accueil-versions" id="accueil-versions"></ol>
+      </div>
 
       <div class="admin-carte" id="accueil-carte-programmer">
         <h2 class="admin-sous-titre" id="accueil-programmer-titre">Programmer un changement</h2>
@@ -387,7 +389,7 @@
           </div>
         </div>
 
-        <div class="admin-carte admin-groupe">
+        <div class="admin-carte admin-groupe" id="carte-image">
           <h2 class="admin-sous-titre">Image</h2>
           <div class="admin-image" id="image-zone">
             <img id="image-apercu" alt="Aperçu de l’image de l’article" hidden>
@@ -404,7 +406,7 @@
           <p class="admin-aide">JPEG, PNG ou WebP, 8 Mo au plus. Le serveur la réduit (1600 pixels au plus), la convertit en WebP et retire les informations cachées de la photo (position GPS, appareil). Elle apparaît sur le site environ une minute après l’envoi. « Réutiliser une image » reprend une image déjà envoyée, sans la republier.</p>
         </div>
 
-        <div class="admin-carte admin-groupe">
+        <div class="admin-carte admin-groupe" id="carte-publication">
           <h2 class="admin-sous-titre">Publication</h2>
           <label class="admin-champ">
             <span class="admin-etiquette">Adresse de l’article (slug)</span>
@@ -430,6 +432,15 @@
         <div class="admin-zone-danger" id="zone-suppression" hidden>
           <button class="admin-bouton admin-bouton-danger" id="bouton-supprimer" type="button">Supprimer l’article</button>
         </div>
+
+        <!-- Ordinateur (1100 px et plus) : aperçu en direct à droite du texte, tel que sur le site (carte puis article), dans la langue de
+             l'onglet choisi ; caché sur téléphone et tablette (le bouton « Aperçu » reste). -->
+        <aside class="admin-carte admin-direct" id="apercu-direct" aria-labelledby="apercu-direct-titre">
+          <h2 class="admin-sous-titre" id="apercu-direct-titre">Aperçu en direct</h2>
+          <p class="admin-aide admin-apercu-note" id="direct-note" hidden></p>
+          <div class="admin-apercu-carte" id="direct-carte"></div>
+          <div class="admin-apercu-article" id="direct-article"></div>
+        </aside>
       </form>
     </section>
   </main>
