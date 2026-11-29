@@ -2239,6 +2239,7 @@ function rendreJeu() {
   if (!e.configure) { s.dataset.statut = 'nouveau'; s.textContent = 'Jeton absent'; }
   else if (e.active) { s.dataset.statut = 'jeu'; s.textContent = `${libelleJeu(e.active)} : ${e.active.version}`; }
   else { s.dataset.statut = 'nouveau'; s.textContent = 'Aucune sortie planifiée'; }
+  rendreReveilJeu(e);
   $('jeu-carte-active').hidden = !e.active;
   if (e.active) {
     $('jeu-active').replaceChildren(construireDemande(e.active, { complet: true }));
@@ -2256,6 +2257,27 @@ function rendreJeu() {
   remplirListeJeu('jeu-historique', e.historique, 'Aucune sortie précédente.');
   rendreHeuresJeu();
   suivreJeu();
+}
+
+/** Lot publication-jeu-4 : prochain réveil du serveur (Cloud Tasks ; aucun quand rien n'est planifié) ou alerte s'il ne peut pas se réveiller. */
+function rendreReveilJeu(e) {
+  const p = $('jeu-reveil');
+  const rv = e.reveil;
+  delete p.dataset.probleme;
+  p.hidden = !e.configure || !rv;
+  if (p.hidden) return;
+  const ms = Date.parse(rv.prochain);
+  if (!rv.configure) {
+    p.dataset.probleme = '';
+    p.textContent = 'Réveils du serveur non configurés : rien ne partirait à l’heure. Recollez la ligne « installer-gcp.sh --publication-jeu » dans Cloud Shell (Docs/ref/publication-jeu.md).';
+  } else if (Number.isFinite(ms)) {
+    p.textContent = `Prochain réveil du serveur : ${quandParis(ms)}, soit ${heureUtc(ms)} UTC.`;
+  } else if (rv.resultat === 'erreur') {
+    p.dataset.probleme = '';
+    p.textContent = 'Réveil du serveur impossible à programmer pour l’instant (Cloud Tasks) : nouvel essai à la prochaine actualisation.';
+  } else {
+    p.textContent = 'Aucun réveil prévu : rien n’est planifié, le serveur dort.';
+  }
 }
 
 /** Tant qu'une demande est en route, l'état est relu (toutes les 5 s pour un essai, 15 s sinon) ; arrêté hors de l'écran. */

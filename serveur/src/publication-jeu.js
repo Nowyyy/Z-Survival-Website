@@ -686,7 +686,8 @@ export async function assurerReveil(db, reveils, journal, maintenant) {
   const maintenantIso = iso(maintenant);
   await db.execute({ sql: 'DELETE FROM reveils WHERE le < ?', args: [iso(maintenant - 24 * 3600 * 1000)] });
   const cible = await prochainReveil(db, maintenant);
-  if (cible === null) return { prochain: await lireProchainReveil(db, maintenant), resultat: 'rien' };
+  // Rien à faire : aucun réveil utile (un réveil devenu inutile peut encore être programmé : il s'exécutera sans rien faire).
+  if (cible === null) return { prochain: null, resultat: 'rien' };
   const cibleIso = iso(cible);
   const [deja] = enObjets(await db.execute({ sql: 'SELECT le FROM reveils WHERE le > ? AND le <= ? ORDER BY le LIMIT 1', args: [maintenantIso, cibleIso] }));
   if (deja) return { prochain: deja.le, resultat: 'deja' };
